@@ -1,0 +1,24 @@
+# Servicio systemd de TrigoTV (modo servidor, sin programa de escritorio)
+# Instalación (como root), ajustando la ruta y el usuario:
+#   cp herramientas/trigotv.service /etc/systemd/system/
+#   systemctl daemon-reload
+#   systemctl enable --now trigotv
+# Ver el registro en directo:
+#   journalctl -u trigotv -f
+
+[Unit]
+Description=TrigoTV · IES Felipe Trigo (eventos + noticias)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=trigotv
+WorkingDirectory=/opt/trigotv-servidor/app
+ExecStart=/usr/bin/python3 -u /opt/trigotv-servidor/app/servidor.py
+Restart=always
+RestartSec=5
+Environment=PYTHONIOENCODING=utf-8
+
+[Install]
+WantedBy=multi-user.target

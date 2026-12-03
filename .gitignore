@@ -1,0 +1,56 @@
+# ======================================================================
+#  NUNCA a GitHub: datos del centro, PIN, contraseñas y sesiones
+# ======================================================================
+# Credenciales y claves
+.credenciales_raices
+credenciales.env
+avisos_claves.json
+pin_clave.bin
+PRIMER_ACCESO.txt
+usuarios.json
+sesiones.json
+.trigotv_firma/
+
+# Datos del centro: van en datos_centro/ (y, en instalaciones antiguas, sueltos aquí)
+datos_centro/
+datos_centro.nuevo/
+ordenar_datos.log
+_programa_antiguo/
+config.json.local
+profesores.json
+cuadrante.json
+horario.json
+horario_penalara.pdf
+horario_penalara.json
+huelgas.json
+puesta.json
+parte_ajustes.json
+franjas.json
+guardias.json
+guardias_original.bin
+apariencia.json
+pantallas.json
+noticias_centro.json
+eventos_centro.json
+datos/
+partes/
+informes/
+medios/
+programa/
+entrada/*
+!entrada/.gitkeep
+navegador/
+navegador_sesion.json
+kiosko.log*
+*.ttv
+*.ttu
+*.csv
+!docs/manual/ejemplos/*.csv
+
+# Se generan solos al compilar o ejecutar
+dist/
+actualizaciones/
+build/
+.venv/
+__pycache__/
+*.pyc

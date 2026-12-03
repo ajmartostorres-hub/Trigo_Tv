@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrigoTV · Jefatura</title>
+<link rel="icon" href="/icono.png">
+<style>
+  :root {
+    --fondo: #0f1720; --panel: #17222e; --panel-2: #1e2b39; --borde: #2a3a4b;
+    --texto: #eef3f8; --suave: #9fb0c2; --acento: #f2b134; --ok: #4fbf8b; --error: #e05a5a; --info: #3aa0ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body { background: var(--fondo); color: var(--texto); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    font-size: clamp(14px, 1.05vw, 26px); overflow: hidden; display: flex; flex-direction: column; }
+  [hidden] { display: none !important; }
+  header { display: flex; align-items: center; gap: 1.1em; padding: .8em 1.4em; background: var(--panel); border-bottom: 4px solid var(--acento); }
+  header img { width: 3.4em; height: 3.4em; }
+  header h1 { font-size: 1.8em; line-height: 1.1; }
+  header p { color: var(--suave); font-size: 1.05em; }
+  .reloj { margin-left: auto; text-align: right; }
+  .reloj b { font-size: 3.2em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--acento); display: block; }
+  .reloj span { color: var(--suave); }
+  #alerta { margin: .8em 1.4em 0; background: var(--error); color: #fff; border-radius: .7em; padding: .7em 1.1em; font-weight: 700; font-size: 1.3em;
+    display: flex; gap: .7em; align-items: center; animation: latido 1.6s ease-in-out infinite; }
+  @keyframes latido { 50% { filter: brightness(1.18); } }
+  .huelga-hoy { margin: .8em 1.4em 0; background: #7b5cd6; color: #fff; border-radius: .7em; padding: .6em 1.1em; font-weight: 700; font-size: 1.15em;
+    display: flex; gap: 1.2em; flex-wrap: wrap; }
+  .huelga-hoy span { font-weight: 400; opacity: .9; }
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.3fr); grid-template-rows: minmax(0, 1fr) auto;
+    gap: 1em; padding: 1em 1.4em 1.2em; }
+  .caja { background: var(--panel); border: 1px solid var(--borde); border-radius: 1em; padding: 1em 1.2em; min-height: 0; display: flex; flex-direction: column; }
+  .caja h2 { font-size: .95em; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); margin-bottom: .8em; display: flex; gap: .6em; align-items: baseline; }
+  .caja h2 b { color: var(--texto); font-size: 1.6em; letter-spacing: 0; }
+  .caja h2 .der { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .lista { display: grid; gap: .6em; overflow: hidden; align-content: start; }
+  /* faltan hoy */
+  .aus { background: var(--panel-2); border-radius: .8em; padding: .7em .9em; border-left: 5px solid var(--error); }
+  .aus b { display: block; font-size: 1.35em; }
+  .aus span { color: var(--suave); }
+  .aus .horas { color: var(--texto); font-weight: 600; }
+  .vacio { color: var(--suave); font-size: 1.15em; padding: .4em 0; }
+  /* ahora */
+  .col-aus { grid-column: 1; grid-row: 1; }
+  .ahora { grid-column: 2; grid-row: 1; }
+  .ahora .titulo { display: flex; align-items: baseline; gap: .7em; margin-bottom: .9em; }
+  .ahora .titulo .etq { font-size: .95em; text-transform: uppercase; letter-spacing: .08em; color: var(--acento); font-weight: 700; }
+  .ahora .titulo b { font-size: 2.2em; }
+  .ahora .titulo span { color: var(--suave); font-size: 1.3em; }
+  .dos { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1.25fr; gap: 1.2em; }
+  .dos h3 { font-size: .9em; text-transform: uppercase; letter-spacing: .08em; color: var(--suave); margin-bottom: .6em; }
+  .prof { display: flex; align-items: center; gap: .7em; background: var(--panel-2); border-radius: .8em; padding: .6em .8em; }
+  .prof .ic, .prof .cara { width: 1.9em; height: 1.9em; flex: none; }
+  .prof .cara { width: 1.4em; height: 1.4em; }
+  .prof svg { width: 100%; height: 100%; display: block; }
+  .prof .n { flex: 1; min-width: 0; font-size: 1.3em; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .prof .e { color: var(--suave); white-space: nowrap; }
+  .prof.ok .e { color: var(--ok); font-weight: 700; } .prof.mal .e { color: var(--error); font-weight: 700; }
+  .prof.ausente { opacity: .55; }
+  .grupo { background: var(--panel-2); border-radius: .8em; padding: .7em .9em; border-left: 6px solid var(--error); display: grid; grid-template-columns: 1fr auto; gap: .2em .8em; align-items: center; }
+  .grupo .g { font-size: 1.45em; font-weight: 800; }
+  .grupo .g small { font-size: .7em; font-weight: 700; background: var(--panel); border-radius: .4em; padding: .1em .5em; margin-left: .4em; }
+  .grupo .f { color: var(--suave); grid-column: 1; }
+  .grupo .q { grid-row: 1 / span 2; grid-column: 2; text-align: right; font-weight: 700; font-size: 1.1em; }
+  .grupo.cubierto { border-left-color: var(--ok); } .grupo.cubierto .q { color: var(--ok); }
+  .grupo.libre .q { color: var(--error); }
+  .grupo.alerta { animation: parpadeo 1.6s ease-in-out infinite; box-shadow: 0 0 0 2px var(--error) inset; }
+  @keyframes parpadeo { 50% { background: color-mix(in srgb, var(--error) 25%, var(--panel-2)); } }
+  /* resto del día */
+  .dia { grid-column: 1 / -1; }
+  .franjas { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .6em; }
+  .fr { background: var(--panel-2); border-radius: .8em; padding: .6em .8em; border-top: 5px solid var(--borde); }
+  .fr b { font-size: 1.25em; } .fr small { color: var(--suave); display: block; }
+  .fr .d { margin-top: .35em; font-size: .95em; }
+  .fr .d .rojo { color: var(--error); font-weight: 700; } .fr .d .verde { color: var(--ok); font-weight: 700; }
+  .fr.pasada { opacity: .5; } .fr.actual { border-top-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, var(--panel-2)); }
+  .fr.problema { border-top-color: var(--error); }
+  .pie { color: var(--suave); font-size: .85em; text-align: right; padding: 0 1.4em .5em; margin-top: -.6em; }
+  @media (prefers-reduced-motion: reduce) { #alerta, .grupo.alerta { animation: none; } }
+  .bib { font-size: .7em; opacity: .85; font-weight: 600; }
+</style>
+<script>
+/* colores del tema guardado (como el resto de TrigoTV) */
+(function () {
+  const MAPA = { fondo: "--fondo", panel: "--panel", panel2: "--panel-2", borde: "--borde", texto: "--texto", suave: "--suave",
+                 acento: "--acento", festivo: "--error", media: "--ok", hoy: "--info" };
+  const esColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  function aplicar(t) {
+    if (!t || !t.colores) return;
+    const r = document.documentElement.style;
+    for (const [k, v] of Object.entries(MAPA)) if (esColor(t.colores[k])) r.setProperty(v, t.colores[k]);
+    r.colorScheme = t.modo === "claro" ? "light" : "dark";
+  }
+  fetch("/datos/tema.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(aplicar).catch(() => {});
+})();
+</script>
+</head>
+<body>
+<header>
+  <img src="/icono.png" alt="">
+  <div><h1>Jefatura · Parte de guardias</h1><p id="fecha"></p></div>
+  <div class="reloj"><b id="hora">--:--</b><span id="sub-reloj"></span></div>
+</header>
+<div class="alerta" id="alerta" hidden></div>
+<div class="huelga-hoy" id="huelga-hoy" hidden></div>
+<main>
+  <section class="caja col-aus">
+    <h2>Faltan hoy <b id="n-aus">0</b></h2>
+    <div class="lista" id="ausentes"></div>
+  </section>
+  <section class="caja ahora">
+    <div class="titulo"><span class="etq" id="etq-ahora">Ahora</span><b id="fr-nombre">—</b><span id="fr-horas"></span></div>
+    <div class="dos">
+      <div><h3>Profesores de guardia</h3><div class="lista" id="guardias"></div></div>
+      <div><h3>Grupos sin su profesor</h3><div class="lista" id="grupos"></div></div>
+    </div>
+  </section>
+  <section class="caja dia">
+    <h2>El resto del día <span class="der" id="resumen-dia"></span></h2>
+    <div class="franjas" id="franjas"></div>
+  </section>
+</main>
+<div class="pie" id="pie"></div>
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
+const pad = n => String(n).padStart(2, "0");
+const ahoraHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const SVG = {
+  firmado: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2fa36b"/><path d="M6.8 12.6l3.4 3.4 7-7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sin_firmar: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e05a5a"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  pendiente: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#9fb0c2" stroke-width="2"/><path d="M12 7v5l3 2" fill="none" stroke="#9fb0c2" stroke-width="2" stroke-linecap="round"/></svg>',
+  ausente: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#9fb0c2" stroke-width="2"/><path d="M7.5 12h9" stroke="#9fb0c2" stroke-width="2.4" stroke-linecap="round"/></svg>',
+};
+const CARA = {
+  feliz: ["#3fb37f", '<path d="M7.3 14.2q4.7 5 9.4 0" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'],
+  neutra: ["#f2b134", '<path d="M8 15.5h8" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'],
+  enfadada: ["#e05a5a", '<path d="M7.5 17.3q4.5-4.4 9 0M6.2 7l3.8 1.6M17.8 7L14 8.6" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'],
+};
+const icono = e => { const s = el("span", "ic"); s.innerHTML = SVG[e] || SVG.pendiente; return s; };
+const cara = t => { const [c, b] = CARA[t] || CARA.neutra, s = el("span", "cara");
+  s.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.6" cy="10" r="1.5" fill="#1b1b1b"/><circle cx="15.4" cy="10" r="1.5" fill="#1b1b1b"/>${b}</svg>`; return s; };
+let P = null;
+
+async function cargarHuelga() {
+  try {
+    const r = await fetch("/api/huelga/hoy?t=" + Date.now(), { cache: "no-store" });
+    const b = $("huelga-hoy");
+    if (!r.ok) { b.hidden = true; return; }
+    const d = await r.json(); b.innerHTML = ""; b.hidden = !d.huelgas.length;
+    d.huelgas.forEach(h => { const x = el("div", null, `✊ ${h.titulo} · ${h.horas}`);
+      x.append(el("span", null, ` — han firmado que no la secundan ${h.firmadas} de ${h.total}`)); b.append(x); });
+  } catch (e) {}
+}
+async function cargar() {
+  try {
+    const r = await fetch("/api/parte?t=" + Date.now(), { cache: "no-store" });
+    if (r.status === 401) { location.replace("/login?pantalla=jefatura"); return; }
+    if (!r.ok) { $("pie").textContent = "No se puede leer el parte (" + r.status + ")"; return; }
+    P = await r.json(); pintar();
+    $("pie").textContent = "Actualizado a las " + ahoraHM();
+  } catch (e) { $("pie").textContent = "Sin conexión con TrigoTV · se reintentará sola"; }
+}
+function franjaActual() {
+  const h = ahoraHM(), fr = P.franjas;
+  const a = fr.find(f => f.inicio <= h && h < f.fin);
+  if (a) return [a, "Ahora"];
+  const s = fr.find(f => f.inicio > h);
+  return s ? [s, "A continuación"] : [fr[fr.length - 1] || null, "Última hora del día"];
+}
+function pintar() {
+  if (!P) return;
+  const caras = !P.ajustes || P.ajustes.caras_pantalla !== false;
+  // faltan hoy
+  const a = $("ausentes"); a.innerHTML = ""; $("n-aus").textContent = P.ausentes.length;
+  if (!P.ausentes.length) a.append(el("p", "vacio", "Hoy no falta nadie."));
+  P.ausentes.forEach(x => {
+    const c = el("div", "aus"); c.append(el("b", null, x.nombre));
+    const linea = el("span"); linea.append(el("span", "horas", x.franjas && x.franjas.length ? x.franjas.join(", ") : "Todo el día"));
+    if (x.nota) linea.append(" · " + x.nota);
+    c.append(linea); a.append(c);
+  });
+  // la hora actual
+  const [f, etq] = franjaActual();
+  $("etq-ahora").textContent = etq;
+  $("fr-nombre").textContent = f ? f.nombre : "Sin horario";
+  $("fr-horas").textContent = f ? `${f.inicio}–${f.fin}` : "";
+  const g = $("guardias"), gr = $("grupos"); g.innerHTML = ""; gr.innerHTML = "";
+  if (f) {
+    if (!f.guardias.length) g.append(el("p", "vacio", "Nadie de guardia a esta hora."));
+    f.guardias.forEach(p => {
+      const fila = el("div", "prof " + (p.estado === "firmado" ? "ok" : p.estado === "sin_firmar" ? "mal" : p.estado === "ausente" ? "ausente" : ""));
+      const nn = el("span", "n", p.nombre); if (p.lugar) nn.append(el("small", "bib", " 📚 " + p.lugar));
+      fila.append(icono(p.estado), nn);
+      if (caras && p.estado !== "ausente") fila.append(cara(p.cara));
+      const va = f.huecos.find(h => h.cubre === p.codigo);
+      fila.append(el("span", "e", p.estado === "firmado" ? (va ? "con " + (va.grupo || "un grupo") : "firmó " + p.firma) :
+        p.estado === "sin_firmar" ? "sin firmar" : p.estado === "ausente" ? "ausente" : "aún no"));
+      g.append(fila);
+    });
+    if (!f.huecos.length) gr.append(el("p", "vacio", "Ningún grupo sin profesor. ✓"));
+    f.huecos.forEach(h => {
+      const c = el("div", "grupo " + (h.cubre ? "cubierto" : "libre") + (h.alerta ? " alerta" : ""));
+      const t = el("div", "g", h.grupo || "Grupo"); if (h.aula) t.append(el("small", null, h.aula));
+      c.append(t, el("div", "q", h.cubre ? "✓ " + h.cubre_nombre : h.alerta ? "⚠ SIN PROFESOR" : "Por asignar"),
+               el("div", "f", "Falta " + h.ausente_nombre + (h.tarea ? " · " + h.tarea : "")));
+      gr.append(c);
+    });
+  }
+  // el resto del día
+  const fs = $("franjas"); fs.innerHTML = "";
+  let totG = 0, totC = 0;
+  const h = ahoraHM();
+  P.franjas.forEach(x => {
+    const n = x.huecos.length, cub = x.huecos.filter(y => y.cubre).length, libres = n - cub;
+    const vivos = x.guardias.filter(y => y.estado !== "ausente"), firm = vivos.filter(y => y.estado === "firmado").length;
+    totG += n; totC += cub;
+    const pasada = x.fin <= h, actual = f && x.nombre === f.nombre;
+    const c = el("div", "fr" + (pasada ? " pasada" : "") + (actual ? " actual" : "") + (libres && !pasada ? " problema" : ""));
+    c.append(el("b", null, x.nombre), el("small", null, `${x.inicio}–${x.fin}`));
+    const d = el("div", "d");
+    if (n) { const s = el("span", libres ? "rojo" : "verde", libres ? `${libres} sin profesor` : `${n} cubierto${n > 1 ? "s" : ""}`); d.append(s); }
+    else d.append("Sin grupos");
+    d.append(el("br"), vivos.length ? `Firmas ${firm}/${vivos.length}` : "Sin guardias");
+    c.append(d); fs.append(c);
+  });
+  $("resumen-dia").textContent = totG ? `${totC} de ${totG} grupos sin profesor atendidos hoy` : "Hoy no hay grupos sin profesor";
+  // aviso arriba: grupos que llevan rato solos (de cualquier hora)
+  const al = []; P.franjas.forEach(x => x.huecos.forEach(y => { if (y.alerta) al.push(`${y.grupo || "grupo"}${y.aula ? " (" + y.aula + ")" : ""}`); }));
+  $("alerta").hidden = !al.length;
+  $("alerta").textContent = al.length ? `⚠ ${al.length === 1 ? "Un grupo sigue" : al.length + " grupos siguen"} sin profesor: ${al.join(", ")}` : "";
+}
+function reloj() {
+  const d = new Date();
+  $("hora").textContent = ahoraHM();
+  $("fecha").textContent = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+reloj(); setInterval(reloj, 1000);
+setInterval(() => { if (P) pintar(); }, 30000);           // pasa sola a la hora siguiente
+setInterval(cargar, 60000);
+cargar(); cargarHuelga(); setInterval(cargarHuelga, 60000);
+if (window.EventSource) {
+  const es = new EventSource("sse");
+  ["parte", "guardias", "hola"].forEach(t => es.addEventListener(t, cargar));
+  es.addEventListener("huelga", cargarHuelga);
+  es.addEventListener("recargar", () => location.reload());
+}
+</script>
+</body>
+</html>

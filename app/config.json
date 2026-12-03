@@ -1,0 +1,167 @@
+{
+  "puerto": 8080,
+  "archivo_jsp": "entrada/Principal.jsp",
+  "comprobar_jsp_cada_seg": 5,
+  "comando_descarga_jsp": "python3 descargar_jsp.py",
+  "descargar_jsp_cada_min": 30,
+  "url_noticias": "",
+  "noticias_cada_min": 15,
+  "max_noticias": 12,
+  "max_subida_mb": 200,
+  "duracion_sesion_horas": 12,
+  "recordar_sesion_dias": 30,
+  "redes_pantalla": [],
+  "https_certificado": "",
+  "https_clave": "",
+  "detras_de_proxy_https": false,
+  "descarga": {
+    "url_login": "https://raices.madrid.org/raiz_app/jsp/ComprobarMantenimiento.jsp",
+    "pasos_antes_login": [
+      {
+        "accion": "seleccionar",
+        "selector": "select:visible",
+        "opcion": "Usuario/Contraseña",
+        "opcional": true,
+        "timeout": 6
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          "text=/^\\s*Usuario\\s*\\/\\s*Contraseña/i"
+        ],
+        "opcional": true,
+        "timeout": 3
+      }
+    ],
+    "selector_usuario": "input[type=text]:visible, input[type=email]:visible, input:not([type]):visible",
+    "selector_clave": "input[type=password]:visible",
+    "selector_entrar": [
+      "button[type=submit]:visible",
+      "input[type=submit]:visible",
+      "button:has-text('Acceder'):visible",
+      "button:has-text('Entrar'):visible",
+      "input[value='Acceder']:visible",
+      "input[value='Entrar']:visible"
+    ],
+    "perfil": "Profesorado",
+    "pasos": [
+      {
+        "accion": "seleccionar",
+        "selector": "select:visible",
+        "opcion": "{perfil}",
+        "opcional": true,
+        "timeout": 20
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          "button:has-text('Entrar'):visible",
+          "input[value='Entrar']:visible",
+          "a:has-text('Entrar'):visible"
+        ],
+        "opcional": true,
+        "timeout": 8
+      },
+      {
+        "accion": "esperar_selector",
+        "selector": [
+          "a:text-is('Utilidades'):visible",
+          ":text-is('Utilidades'):visible",
+          "text=/^\\s*Utilidades\\s*$/"
+        ],
+        "timeout": 45
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          "a:text-is('Utilidades'):visible",
+          ":text-is('Utilidades'):visible",
+          "text=/^\\s*Utilidades\\s*$/"
+        ],
+        "salvo_si_visible": ":text-is('Agenda personal'):below(:text-is('Utilidades'))"
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          ":text-is('Agenda personal'):below(:text-is('Utilidades'))",
+          "a:text-is('Agenda personal'):visible",
+          "text=/^\\s*Agenda personal\\s*$/"
+        ],
+        "timeout": 10
+      },
+      {
+        "accion": "esperar",
+        "segundos": 4
+      }
+    ],
+    "patron_url": "Principal\\.jsp",
+    "esperar_jsp_seg": 30,
+    "navegador": "auto",
+    "visible": false,
+    "reintentos_agenda": 2,
+    "pasos_volver_agenda": [
+      {
+        "accion": "esperar_selector",
+        "selector": [
+          "a:text-is('Utilidades'):visible",
+          ":text-is('Utilidades'):visible",
+          "text=/^\\s*Utilidades\\s*$/"
+        ],
+        "timeout": 30
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          "a:text-is('Utilidades'):visible",
+          ":text-is('Utilidades'):visible",
+          "text=/^\\s*Utilidades\\s*$/"
+        ],
+        "salvo_si_visible": ":text-is('Agenda personal'):below(:text-is('Utilidades'))"
+      },
+      {
+        "accion": "clic",
+        "selector": [
+          ":text-is('Agenda personal'):below(:text-is('Utilidades'))",
+          "a:text-is('Agenda personal'):visible",
+          "text=/^\\s*Agenda personal\\s*$/"
+        ],
+        "timeout": 10
+      },
+      {
+        "accion": "esperar",
+        "segundos": 3
+      }
+    ]
+  },
+  "tiempo": {
+    "fuente": "meteoclimatic",
+    "meteoclimatic": "ESMAD2800000028935E",
+    "aemet_api_key": "",
+    "estacion": "auto",
+    "lat": 40.3208,
+    "lon": -3.8809,
+    "cada_min": 15
+  },
+  "solar": {
+    "activo": false,
+    "fuente": "ejemplo",
+    "url": "",
+    "api_key": "",
+    "site_id": "",
+    "campos": {
+      "potencia": "",
+      "energia_hoy": "",
+      "energia_total": "",
+      "consumo": ""
+    },
+    "unidades": {
+      "potencia": "W",
+      "energia_hoy": "Wh",
+      "energia_total": "Wh",
+      "consumo": "W"
+    },
+    "potencia_pico_kwp": 0,
+    "co2_kg_kwh": 0,
+    "nombre": "Instalación fotovoltaica del centro"
+  }
+}

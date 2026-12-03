@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""
+Crea un paquete de actualización de TrigoTV (.ttu) para subirlo desde el panel:
+Configuración › Actualizar programa.
+
+Uso (en la carpeta del programa, en el ordenador donde se hacen los cambios):
+    python crear_actualizacion.py                       versión automática (fecha y hora de ahora)
+    python crear_actualizacion.py --notas "Arreglado el informe mensual"
+    python crear_actualizacion.py --notas "…" --github usuario/trigotv     y además lo publica en GitHub
+
+Qué hace
+- Pone la versión nueva en version.py (año.mes.día.hhmm), así el programa sabe que es más nuevo.
+- Mete en el paquete el código (.py), las páginas (.html), el icono y la plantilla de config.
+- Lo firma con tu clave privada. La primera vez la crea en
+      Windows: %USERPROFILE%\\.trigotv_firma\\clave_privada.pem
+      Linux:   ~/.trigotv_firma/clave_privada.pem
+  GUÁRDALA Y HAZ COPIA: el servidor solo acepta paquetes firmados con la misma clave que el primero que instaló.
+  Si la pierdes, habrá que borrar a mano programa/clave_publica.txt en la carpeta de datos del servidor.
+  NUNCA la subas a GitHub ni la metas en el zip del programa.
+- Cada actualización va a su propia carpeta nueva dentro de trigotv:
+      actualizaciones/2026-12-03 1850 - Fotovoltaica Solar.web/
+          TrigoTV-actualizacion-2026.12.03.1850.ttu   ← lo que se sube al servidor (o a GitHub)
+          CAMBIOS.txt                                 ← qué cambia, qué archivos y cómo instalarla
+          archivos_cambiados/                         ← copia de los archivos que cambian respecto a la anterior
+          manifest.json                               ← para comparar con la siguiente
+
+Necesita la librería «cryptography» (pip install cryptography; ya va en requisitos.txt).
+"""
+import argparse
+import base64
+import os
+import shutil
+import getpass
+import hashlib
+import json
+import re
+import sys
+import zipfile
+from datetime import datetime
+from pathlib import Path
+
+AQUI = Path(__file__).resolve().parent
+CARPETA_CLAVE = Path.home() / ".trigotv_firma"
+NO_VAN = {"crear_actualizacion.py", "actualizar.py", "rutas.py"}     # actualizar.py y rutas.py: solo con el instalador
+OTROS = ["index.html", "login.html", "admin.html", "parte.html", "pantalla_parte.html", "huelga.html",
+         "config.json", "icono.png"]
+
+
+def clave_privada():
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    ruta = CARPETA_CLAVE / "clave_privada.pem"
+    if ruta.exists():
+        return serialization.load_pem_private_key(ruta.read_bytes(), password=None)
+    CARPETA_CLAVE.mkdir(parents=True, exist_ok=True)
+    k = Ed25519PrivateKey.generate()
+    ruta.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                     serialization.NoEncryption()))
+    try:
+        ruta.chmod(0o600)
+    except Exception:
+        pass
+    print(f"\n*** Clave de firma NUEVA creada en {ruta}")
+    print("*** Haz una copia en un pendrive y guárdala bien. No la subas a GitHub.\n")
+    return k
+
+
+def huella(pub_b64):
+    h = hashlib.sha256(base64.b64decode(pub_b64)).hexdigest()[:16].upper()
+    return " ".join(h[i:i + 4] for i in range(0, 16, 4))
+
+
+def _carpeta_raiz() -> Path:
+    return AQUI.parent if AQUI.name.lower() == "app" else AQUI
+
+
+def _nombre_carpeta(version, notas) -> str:
+    v = version.split(".")
+    fecha = f"{v[0]}-{int(v[1]):02d}-{int(v[2]):02d}" + (f" {v[3]:0>4}" if len(v) > 3 else "")
+    titulo = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", notas or "").strip(" .")[:50].rstrip(" .")
+    return fecha + (f" - {titulo}" if titulo else "")
+
+
+def _anterior(base: Path):
+    """manifest.json de la actualización anterior (la carpeta más reciente que lo tenga)."""
+    for c in sorted((x for x in base.iterdir() if x.is_dir()), key=lambda x: x.name, reverse=True) if base.is_dir() else []:
+        try:
+            return c.name, json.loads((c / "manifest.json").read_text(encoding="utf-8"))
+        except Exception:
+            continue
+    return None, None
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Crea un paquete de actualización de TrigoTV (.ttu)")
+    ap.add_argument("--notas", default="", help="qué cambia (sale en el panel antes de instalar)")
+    ap.add_argument("--version", default="", help="versión a mano (por defecto: año.mes.día.hhmm de ahora)")
+    ap.add_argument("--sin-cambios", action="store_true", help="crearla aunque no cambie nada respecto a la anterior")
+    ap.add_argument("--no-abrir", action="store_true", help="no abrir la carpeta al terminar (Windows)")
+    ap.add_argument("--github", default="", metavar="USUARIO/REPO",
+                    help="además, publicarlo como «Release» en ese repositorio de GitHub (necesita el programa gh)")
+    a = ap.parse_args()
+    try:
+        from cryptography.hazmat.primitives import serialization
+    except ImportError:
+        sys.exit("Falta la librería cryptography: ejecuta  pip install cryptography")
+
+    version = a.version or datetime.now().strftime("%Y.%m.%d.%H%M")
+    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,4})?", version):
+        sys.exit("Versión no válida (tiene que ser como 2026.11.27 o 2026.11.27.1805)")
+    archivos = sorted(p for p in AQUI.glob("*.py") if p.name not in NO_VAN) + [AQUI / n for n in OTROS]
+    faltan = [p.name for p in archivos if not p.exists()]
+    if faltan:
+        sys.exit("Faltan archivos: " + ", ".join(faltan))
+    for p in archivos:                                  # que compile antes de enviarlo
+        if p.suffix == ".py":
+            compile(p.read_text(encoding="utf-8"), p.name, "exec")
+
+    # qué cambia respecto a la actualización anterior (version.py cambia siempre: no cuenta)
+    base = _carpeta_raiz() / "actualizaciones"
+    nombre_ant, man_ant = _anterior(base)
+    ahora_h = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in archivos if p.name != "version.py"}
+    antes_h = {k: v for k, v in ((man_ant or {}).get("archivos") or {}).items() if k != "version.py"}
+    nuevos = sorted(n for n in ahora_h if n not in antes_h)
+    cambiados = sorted(n for n in ahora_h if n in antes_h and ahora_h[n] != antes_h[n])
+    quitados = sorted(n for n in antes_h if n not in ahora_h)
+    if man_ant and not (nuevos or cambiados or quitados) and not a.sin_cambios:
+        sys.exit(f"No ha cambiado nada desde la última actualización ({nombre_ant}). No se crea ninguna nueva.\n"
+                 "(Si de verdad quieres repetirla, añade --sin-cambios.)")
+    carpeta = base / _nombre_carpeta(version, a.notas)
+    if carpeta.exists():
+        sys.exit(f"Ya existe la carpeta {carpeta}. Espera un minuto (la versión lleva la hora) o pon otra --version.")
+
+    vpy = AQUI / "version.py"
+    texto = vpy.read_text(encoding="utf-8")
+    vpy.write_text(re.sub(r'VERSION = "[^"]*"', f'VERSION = "{version}"', texto), encoding="utf-8")
+
+    k = clave_privada()
+    pub = base64.b64encode(k.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)).decode()
+    manifest = {"programa": "TrigoTV", "version": version, "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                "notas": a.notas[:500], "autor": getpass.getuser(), "clave_publica": pub,
+                "archivos": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in archivos}}
+    raw = json.dumps(manifest, ensure_ascii=False, indent=1).encode("utf-8")
+    firma = k.sign(raw)
+
+    carpeta.mkdir(parents=True)
+    salida = carpeta / f"TrigoTV-actualizacion-{version}.ttu"
+    with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("manifest.json", raw)
+        z.writestr("firma.sig", firma)
+        for p in archivos:
+            z.write(p, p.name)
+    (carpeta / "manifest.json").write_bytes(raw)
+    copia = carpeta / "archivos_cambiados"
+    for n in (nuevos + cambiados) if man_ant else []:   # la primera lleva todo: no hace falta copia aparte
+        copia.mkdir(exist_ok=True)
+        shutil.copy2(AQUI / n, copia / n)
+    lineas = [f"TrigoTV {version}", f"Creada el {manifest['fecha']} por {manifest['autor']}", "",
+              "QUÉ CAMBIA", f"  {a.notas or '(sin notas)'}", ""]
+    if man_ant:
+        lineas += [f"ARCHIVOS (respecto a la anterior: {nombre_ant})"]
+        lineas += [f"  nuevo:      {n}" for n in nuevos] + [f"  cambiado:   {n}" for n in cambiados]
+        lineas += [f"  quitado:    {n}" for n in quitados]
+        if not (nuevos or cambiados or quitados):
+            lineas += ["  (ninguno: misma versión del programa)"]
+        lineas += ["  (copia de los nuevos y cambiados en «archivos_cambiados»)"]
+    else:
+        lineas += ["ARCHIVOS", f"  Primera actualización: van los {len(archivos)} archivos del programa."]
+    lineas += ["", "CÓMO INSTALARLA EN EL SERVIDOR",
+               f"  TrigoTV › Configuración › Actualizar programa › subir {salida.name} › Instalar.",
+               "  (o publicarla en GitHub: el servidor la instala sola a la hora elegida)", "",
+               f"Firma: {huella(pub)}  (tiene que ser la misma que la del servidor)"]
+    (carpeta / "CAMBIOS.txt").write_text("\n".join(lineas) + "\n", encoding="utf-8")
+    print(f"\nActualización lista en: {carpeta}")
+    print(f"  {salida.name}  ({salida.stat().st_size // 1024} KB, {len(archivos)} archivos)")
+    if man_ant:
+        print(f"  Cambian {len(nuevos) + len(cambiados)} archivos respecto a {nombre_ant}" +
+              (f" ({', '.join((nuevos + cambiados)[:8])}{'…' if len(nuevos + cambiados) > 8 else ''})" if nuevos or cambiados else ""))
+    print(f"Versión {version} · firma {huella(pub)}")
+    if a.github:
+        import subprocess
+        gh = shutil.which("gh")
+        if not gh:
+            print("\nNo encuentro el programa «gh» (GitHub CLI: https://cli.github.com). Publícalo a mano:\n"
+                  f"  GitHub › {a.github} › Releases › Draft a new release › etiqueta v{version} › adjunta {salida.name}")
+        else:
+            r = subprocess.run([gh, "release", "create", f"v{version}", str(salida), "--repo", a.github,
+                                "--title", f"TrigoTV {version}", "--notes", a.notas or f"TrigoTV {version}"])
+            print("Publicado en GitHub: TrigoTV lo instalará solo a la hora elegida." if r.returncode == 0 else
+                  "No se pudo publicar en GitHub (mira el mensaje de arriba).")
+    else:
+        print("Súbelo en TrigoTV › Configuración › Actualizar programa, o publícalo con --github usuario/repo.")
+    if sys.platform == "win32" and not a.no_abrir:
+        try:
+            os.startfile(carpeta)                       # abre la carpeta en el Explorador
+        except Exception:
+            pass
+
+
+if __name__ == "__main__":
+    main()

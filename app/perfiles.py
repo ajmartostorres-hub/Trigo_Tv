@@ -1,0 +1,278 @@
+"""
+Perfiles de pantalla: cada ordenador con su televisor muestra una cosa distinta.
+
+- tipo «parte»   → la pantalla de jefatura: el parte de guardias del día a pantalla completa.
+- tipo «pantalla» → el tablón normal, eligiendo qué se ve: guardias, eventos, noticias, tiempo, fotovoltaica.
+  Puede llevar un «diseño por huecos»: se elige una plantilla (2 columnas, 1 grande + lateral, 2×2…) y qué va
+  en cada hueco, cómo es la cabecera, la franja de guardias y una cinta de titulares abajo. Sin diseño, se ve
+  como siempre (eventos y noticias en dos columnas).
+
+Cómo sabe el servidor qué perfil es cada ordenador:
+- Si la IP del ordenador está en la lista «ips» de un perfil, ESE es su perfil siempre (aunque en la dirección
+  ponga otro) y no necesita iniciar sesión. Así un ordenador del hall nunca recibe datos de profesores.
+- Si no, vale el perfil que diga la dirección: http://IP:8080/?pantalla=hall
+- Sin perfil: el tablón general de siempre.
+"""
+import ipaddress
+import json
+import re
+import threading
+from pathlib import Path
+
+TIPOS = ("pantalla", "parte")
+RE_ID = re.compile(r"^[a-z0-9-]{1,24}$")
+DEFECTO = [
+    {"id": "jefatura", "nombre": "Jefatura", "tipo": "parte", "ips": []},
+    {"id": "hall", "nombre": "Hall", "tipo": "pantalla", "ips": [],
+     "guardias": False, "ausentes": False, "eventos": True, "noticias": True, "tiempo": "alternar", "solar": "alternar"},
+    {"id": "sala", "nombre": "Sala de profesores", "tipo": "pantalla", "ips": [],
+     "guardias": True, "ausentes": False, "eventos": True, "noticias": True, "tiempo": "cabecera", "solar": "oculto"},
+]
+CAMPOS_PANTALLA = {"guardias": False, "ausentes": False, "eventos": True, "noticias": True, "tiempo": "alternar", "solar": "alternar"}
+
+# ---------------------------------------------------------------- diseño por huecos
+PLANTILLAS = {            # id: (nº de huecos, proporción por defecto)
+    "una": (1, 50), "dos-columnas": (2, 50), "dos-filas": (2, 50), "grande-lateral": (3, 64),
+    "lateral-grande": (3, 64), "grande-abajo": (3, 60), "tres-columnas": (3, 50), "cuadricula": (4, 50),
+    "grande-tres": (4, 64),
+}
+CONTENIDOS = ("eventos", "noticias", "tiempo", "solar", "reloj", "guardias", "texto")
+UNICOS = ("eventos", "noticias", "tiempo", "solar", "reloj", "guardias")      # cada uno, en un solo hueco
+ESTILOS = {"noticias": ("lista", "carrusel"), "eventos": ("lista", "compacta")}
+CABECERAS = ("completa", "compacta", "oculta")
+BANDAS = ("no", "arriba", "abajo")
+CINTAS = ("no", "noticias", "eventos", "texto")
+VELOCIDADES = ("lenta", "normal", "rapida")
+NOMBRES_CONTENIDO = {"eventos": "Eventos", "noticias": "Noticias", "tiempo": "El tiempo", "solar": "Fotovoltaica",
+                     "reloj": "Reloj", "guardias": "Guardias", "texto": "Texto"}
+DISENO_DEFECTO = {
+    "plantilla": "grande-lateral", "proporcion": 64, "cabecera": "completa", "cabecera_tiempo": False,
+    "guardias_banda": "no", "cinta": "no", "cinta_texto": "", "cinta_velocidad": "normal",
+    "huecos": [{"contenido": "noticias", "estilo": "carrusel", "alternar": []},
+               {"contenido": "tiempo"}, {"contenido": "eventos", "estilo": "lista"}],
+}
+
+
+def _texto(v, n):
+    return " ".join(str(v or "").split())[:n]
+
+
+def limpiar_diseno(d, nombre="la pantalla"):
+    """Diseño válido o ValueError con un mensaje claro. None = sin diseño (como siempre)."""
+    if not d:
+        return None
+    if not isinstance(d, dict):
+        raise ValueError("Diseño no válido")
+    plantilla = d.get("plantilla") if d.get("plantilla") in PLANTILLAS else DISENO_DEFECTO["plantilla"]
+    n, prop = PLANTILLAS[plantilla]
+    try:
+        prop = max(30, min(75, int(d.get("proporcion", prop))))
+    except (TypeError, ValueError):
+        pass
+    huecos, vistos = [], set()
+    origen = d.get("huecos") if isinstance(d.get("huecos"), list) else []
+    for i in range(n):
+        h = origen[i] if i < len(origen) and isinstance(origen[i], dict) else {}
+        c = h.get("contenido")
+        if c not in CONTENIDOS:
+            raise ValueError(f"En «{nombre}», elige qué va en el hueco {i + 1}")
+        if c in UNICOS:
+            if c in vistos:
+                raise ValueError(f"En «{nombre}», «{NOMBRES_CONTENIDO[c]}» está en dos huecos: cada cosa solo puede ir en uno")
+            vistos.add(c)
+        x = {"contenido": c, "titulo_visible": h.get("titulo_visible", True) is not False}
+        if c in ESTILOS:
+            x["estilo"] = h.get("estilo") if h.get("estilo") in ESTILOS[c] else ESTILOS[c][0]
+        if c == "noticias":
+            x["alternar"] = [k for k in ("tiempo", "solar") if k in (h.get("alternar") or [])]
+        if c == "texto":
+            x["titulo"] = _texto(h.get("titulo"), 60)
+            x["texto"] = str(h.get("texto") or "").strip()[:600]
+            if not (x["titulo"] or x["texto"]):
+                raise ValueError(f"En «{nombre}», el hueco {i + 1} es de texto: escribe el título o el texto")
+        huecos.append(x)
+    for x in huecos:                             # lo que ya tiene su hueco no se alterna con las noticias
+        if x["contenido"] == "noticias":
+            x["alternar"] = [k for k in x["alternar"] if k not in vistos]
+    out = {"plantilla": plantilla, "proporcion": prop, "huecos": huecos,
+           "cabecera": d.get("cabecera") if d.get("cabecera") in CABECERAS else "completa",
+           "cabecera_tiempo": bool(d.get("cabecera_tiempo")) and "tiempo" not in vistos,
+           "guardias_banda": d.get("guardias_banda") if d.get("guardias_banda") in BANDAS else "no",
+           "cinta": d.get("cinta") if d.get("cinta") in CINTAS else "no",
+           "cinta_texto": _texto(d.get("cinta_texto"), 300),
+           "cinta_velocidad": d.get("cinta_velocidad") if d.get("cinta_velocidad") in VELOCIDADES else "normal"}
+    if "guardias" in vistos:
+        out["guardias_banda"] = "no"             # ya está en un hueco
+    if out["cinta"] == "texto" and not out["cinta_texto"]:
+        raise ValueError(f"En «{nombre}», la cinta de abajo es de texto: escribe el texto (o quita la cinta)")
+    return out
+
+
+def lo_que_muestra(d) -> dict:
+    """Con un diseño, qué datos necesita la pantalla (así no recibe nada que no muestre)."""
+    cont = {h["contenido"] for h in d["huecos"]}
+    alt = next((h["alternar"] for h in d["huecos"] if h["contenido"] == "noticias"), [])
+    tiempo = ("ambos" if "tiempo" in alt and d["cabecera_tiempo"] else "alternar" if "tiempo" in alt
+              else "cabecera" if d["cabecera_tiempo"] else "oculto")
+    return {"eventos": "eventos" in cont or d["cinta"] == "eventos",
+            "noticias": "noticias" in cont or d["cinta"] == "noticias",
+            "guardias": "guardias" in cont or d["guardias_banda"] != "no",
+            "tiempo": tiempo, "solar": "alternar" if "solar" in alt else "oculto"}
+
+
+def _limpiar(p: dict) -> dict:
+    pid = str(p.get("id") or "").strip().lower()
+    if not RE_ID.match(pid):
+        raise ValueError("El identificador de la pantalla solo puede tener minúsculas, números y guiones (por ejemplo «hall»)")
+    nombre = " ".join(str(p.get("nombre") or "").split())[:40]
+    if not nombre:
+        raise ValueError("Falta el nombre de la pantalla")
+    tipo = p.get("tipo") if p.get("tipo") in TIPOS else "pantalla"
+    ips = []
+    for x in (re.split(r"[\s,;]+", p["ips"]) if isinstance(p.get("ips"), str) else (p.get("ips") or [])):
+        x = str(x).strip()
+        if not x:
+            continue
+        try:
+            ipaddress.ip_network(x, strict=False)
+        except ValueError:
+            raise ValueError(f"«{x}» no es una IP válida (por ejemplo 10.229.140.150)")
+        ips.append(x)
+    out = {"id": pid, "nombre": nombre, "tipo": tipo, "ips": ips[:10]}
+    if tipo == "pantalla":
+        diseno = limpiar_diseno(p.get("diseno"), nombre)
+        if diseno:
+            out["diseno"] = diseno
+            p = {**p, **lo_que_muestra(diseno)}
+        for k, v in CAMPOS_PANTALLA.items():
+            val = p.get(k, v)
+            if k == "tiempo":
+                out[k] = val if val in ("alternar", "cabecera", "ambos", "oculto") else v
+            elif k == "solar":
+                out[k] = val if val in ("alternar", "oculto") else v
+            else:
+                out[k] = bool(val)
+        if not out.get("diseno") and not (out["eventos"] or out["noticias"]):
+            raise ValueError(f"La pantalla «{nombre}» tiene que mostrar al menos eventos o noticias")
+    return out
+
+
+class Perfiles:
+    def __init__(self, ruta: Path):
+        self.ruta = ruta
+        self.lock = threading.Lock()
+        try:
+            self.lista = [_limpiar(p) for p in json.loads(ruta.read_text(encoding="utf-8"))]
+        except Exception:
+            self.lista = [_limpiar(p) for p in DEFECTO]
+
+    def guardar(self, lista):
+        nueva = [_limpiar(p) for p in lista or []]
+        ids = [p["id"] for p in nueva]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Hay dos pantallas con el mismo identificador")
+        vistas = {}
+        for p in nueva:
+            for ip in p["ips"]:
+                if ip in vistas:
+                    raise ValueError(f"La IP {ip} está a la vez en «{vistas[ip]}» y en «{p['nombre']}»")
+                vistas[ip] = p["nombre"]
+        with self.lock:
+            self.lista = nueva
+            tmp = self.ruta.with_suffix(".tmp")
+            tmp.write_text(json.dumps(nueva, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.ruta)
+        return nueva
+
+    def obtener(self, pid):
+        return next((p for p in self.lista if p["id"] == pid), None)
+
+    def por_ip(self, ip: str):
+        try:
+            dir_ip = ipaddress.ip_address(ip)
+        except ValueError:
+            return None
+        for p in self.lista:
+            for red in p["ips"]:
+                if dir_ip in ipaddress.ip_network(red, strict=False):
+                    return p
+        return None
+
+    def resolver(self, ip: str, pedido: str, rol):
+        """El perfil de esta petición. La IP manda; si no, el que se pide (solo si no está atado a otras IP,
+        salvo para administradores, que pueden ver cualquiera como vista previa)."""
+        fijo = self.por_ip(ip)
+        if fijo and rol != "admin":
+            return fijo
+        p = self.obtener(str(pedido or "").lower())
+        if p and (not p["ips"] or rol == "admin"):
+            return p
+        return fijo
+
+    @staticmethod
+    def permite(perfil, que: str) -> bool:
+        """que: guardias | parte | eventos | noticias. Sin perfil: todo (el tablón general de siempre)."""
+        if perfil is None:
+            return True
+        if perfil["tipo"] == "parte":
+            return que in ("parte", "guardias")
+        if que == "parte":
+            return False
+        return bool(perfil.get(que, False))
+
+    @staticmethod
+    def apariencia(perfil, base: dict) -> dict:
+        """La apariencia general con lo que cambia este perfil."""
+        a = dict(base)
+        if not perfil or perfil["tipo"] != "pantalla":
+            return a
+        if not perfil["guardias"]:
+            a["guardias_posicion"] = "oculta"
+        elif a.get("guardias_posicion") == "oculta":
+            a["guardias_posicion"] = "abajo"
+        a["guardias_ausente"] = bool(perfil["ausentes"])
+        if perfil["eventos"] and not perfil["noticias"]:
+            a["distribucion"] = "solo-eventos"
+        elif perfil["noticias"] and not perfil["eventos"]:
+            a["distribucion"] = "solo-noticias"
+        elif a.get("distribucion") in ("solo-eventos", "solo-noticias"):
+            a["distribucion"] = "eventos-noticias"
+        a["tiempo_mostrar"] = perfil["tiempo"]
+        a["solar_mostrar"] = perfil["solar"]
+        a["perfil"] = {"id": perfil["id"], "nombre": perfil["nombre"]}
+        d = perfil.get("diseno")
+        if d:
+            a["diseno"] = d
+            a["guardias_posicion"] = d["guardias_banda"] if d["guardias_banda"] != "no" else "oculta"
+            for h in d["huecos"]:
+                if h["contenido"] == "noticias":
+                    a["noticias_modo"] = h["estilo"]
+                if h["contenido"] == "guardias":
+                    a["guardias_posicion"] = "hueco"
+        return a
+
+
+def lanzador_bat(nombre: str, url: str) -> bytes:
+    """Archivo .bat para el ordenador de esa pantalla: abre el navegador a pantalla completa con su dirección."""
+    texto = f"""@echo off
+rem ================================================================
+rem  TrigoTV - pantalla «{nombre}»
+rem  Abre {url} a pantalla completa.
+rem  Para que arranque sola al encender el ordenador: pulsa Windows+R,
+rem  escribe  shell:startup  y copia este archivo en esa carpeta.
+rem  Para salir de la pantalla completa: Alt+F4.
+rem ================================================================
+set "URL={url}"
+rem espera a que haya red (y a que el ordenador de TrigoTV este encendido)
+timeout /t 20 /nobreak >nul
+set "CHROME=%ProgramFiles%\\Google\\Chrome\\Application\\chrome.exe"
+if not exist "%CHROME%" set "CHROME=%ProgramFiles(x86)%\\Google\\Chrome\\Application\\chrome.exe"
+if not exist "%CHROME%" set "CHROME=%LocalAppData%\\Google\\Chrome\\Application\\chrome.exe"
+set "PERFIL=%LocalAppData%\\TrigoTV-pantalla"
+if exist "%CHROME%" (
+  start "" "%CHROME%" --kiosk --user-data-dir="%PERFIL%" --no-first-run --noerrdialogs --disable-session-crashed-bubble --disable-infobars --autoplay-policy=no-user-gesture-required "%URL%"
+) else (
+  start "" msedge --kiosk "%URL%" --edge-kiosk-type=fullscreen --user-data-dir="%PERFIL%" --no-first-run --autoplay-policy=no-user-gesture-required
+)
+"""
+    return texto.replace("\n", "\r\n").encode("cp1252", "replace")

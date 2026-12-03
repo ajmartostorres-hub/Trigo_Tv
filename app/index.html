@@ -1,0 +1,1256 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrigoTV · IES Felipe Trigo</title>
+<link rel="icon" href="/icono.png">
+<style>
+  :root {
+    --fondo: #0f1720; --panel: #17222e; --panel-2: #1e2b39; --borde: #2a3a4b;
+    --texto: #eef3f8; --suave: #9fb0c2; --acento: #f2b134; --hoy: #3aa0ff;
+    --festivo: #e05a5a; --alta: #f2b134; --media: #6fc2a0; --baja: #7c9cff;
+    --radio: 14px; --escala: 1;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--fondo); color: var(--texto);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-size: calc(clamp(14px, 1.05vw, 22px) * var(--escala));
+    overflow: hidden;
+    transition: background .4s, color .4s;
+  }
+  body.pantalla { cursor: none; }
+
+  .kiosko { height: 100vh; display: flex; flex-direction: column; gap: 1.6vh; padding: 1.6vh 1.6vw; }
+  .kiosko > header { order: 0; }
+  .kiosko > main { order: 2; flex: 1 1 auto; }
+
+  /* ---------- cabecera ---------- */
+  header { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid var(--cab-linea, var(--borde)); padding-bottom: 1.2vh; }
+  header.con-fondo { background: var(--panel); color: var(--texto); border: 1px solid var(--borde);
+    border-bottom: 4px solid var(--cab-linea, var(--borde)); border-radius: var(--radio); padding: 1.2vh 1.3vw; }
+  header .reloj .hora { color: var(--cab-hora, inherit); }
+  .centro { display: flex; align-items: center; gap: 1vw; }
+  .centro .logo { width: 3.6em; height: 3.6em; display: block; }
+  .centro h1 { font-size: 1.9em; font-weight: 700; letter-spacing: .01em; }
+  .centro p { color: var(--suave); font-size: .95em; }
+  .derecha-cab { display: flex; align-items: center; gap: 1.6vw; }
+  .reloj { text-align: right; }
+  .reloj .hora { font-size: 2.6em; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+  .reloj .fecha { color: var(--suave); margin-top: .3em; }
+  .reloj .fecha::first-letter, .n-fecha::first-letter, .e-cuando::first-letter { text-transform: uppercase; }
+  .sesion { display: flex; align-items: center; gap: .6em; font-size: .85em; color: var(--suave);
+    background: var(--panel); border: 1px solid var(--borde); border-radius: 999px; padding: .35em .5em .35em 1em; }
+  .sesion a, .sesion button { color: var(--texto); background: var(--panel-2); border: 1px solid var(--borde); border-radius: 999px;
+    padding: .3em .9em; font: inherit; cursor: pointer; text-decoration: none; }
+  .sesion a:hover, .sesion button:hover { border-color: var(--acento); }
+  [hidden] { display: none !important; }
+
+  /* ---------- el tiempo (en la cabecera) ---------- */
+  .tiempo { display: flex; align-items: center; gap: 1.6vw; margin: 0 auto; min-width: 0; padding: 0 1vw; }
+  .t-ahora { display: flex; align-items: center; gap: .8vw; }
+  .t-ahora svg { width: 3.6em; height: 3.6em; display: block; }
+  .t-temp { font-size: 2.6em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .t-det { display: flex; flex-direction: column; gap: .15em; line-height: 1.2; min-width: 0; }
+  .t-det b { font-size: 1em; }
+  .t-det span { color: var(--suave); font-size: .82em; white-space: nowrap; }
+  .t-det small { color: var(--suave); font-size: .68em; opacity: .85; white-space: nowrap; }
+  .t-prevision { display: flex; gap: .9vw; border-left: 1px solid var(--borde); padding-left: 1.4vw; }
+  .t-dia { display: flex; flex-direction: column; align-items: center; gap: .1em; font-size: .82em; min-width: 4.4em; }
+  .t-mm, .t-dia b { white-space: nowrap; }
+  .tiempo.estrecho .t-prevision, .tiempo.muy-estrecho .t-prevision, .tiempo.muy-estrecho #t-extra, .tiempo.muy-estrecho #t-fuente { display: none; }
+  .centro p, .reloj .fecha { white-space: nowrap; }
+  .t-dia b { text-transform: capitalize; font-weight: 600; }
+  .t-mini svg { width: 2.2em; height: 2.2em; display: block; }
+  .t-mm { font-variant-numeric: tabular-nums; }
+  .t-prob { color: var(--hoy); font-size: .9em; }
+  @media (max-width: 1400px) { .t-prevision { display: none; } }
+
+  /* ---------- el tiempo dentro del recuadro de noticias ---------- */
+  #sec-noticias.modo-tiempo #lista-noticias, #sec-noticias.modo-tiempo #carrusel,
+  #sec-noticias.modo-tiempo #pag-noticias, #sec-noticias.modo-tiempo #barra, #sec-noticias.modo-tiempo .titulo-sec .sub { display: none !important; }
+  .vista-tiempo { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.1fr 1fr; grid-template-rows: 1fr auto auto;
+    gap: 1.2vh 1.6vw; animation: entra .6s ease both; overflow: hidden; }
+  .vista-tiempo.sin-prev .vt-prev, .vista-tiempo.sin-datos .vt-datos { display: none; }
+  .vista-tiempo.sin-datos { grid-template-columns: 1fr; }
+  .vt-ahora { display: flex; align-items: center; gap: 1.4vw; min-width: 0; }
+  .vt-icono svg { width: min(8em, 17vh); height: min(8em, 17vh); display: block; }
+  .vt-temp { font-size: 4.2em; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .vt-cielo { font-size: 1.35em; font-weight: 600; margin-top: .2em; }
+  .vt-minmax { color: var(--suave); font-size: 1.05em; margin-top: .3em; }
+  .vt-datos { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2vh 1vw; align-content: center; }
+  .vt-dato { background: var(--panel-2); border-radius: 10px; padding: .7em .9em; display: flex; flex-direction: column; gap: .15em; min-width: 0; }
+  .vt-dato span { color: var(--suave); font-size: .78em; text-transform: uppercase; letter-spacing: .05em; }
+  .vt-dato b { font-size: 1.35em; font-variant-numeric: tabular-nums; }
+  .vt-dato small { color: var(--suave); font-size: .8em; }
+  .vt-prev { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 1vw; }
+  .vt-dia { background: var(--panel-2); border-radius: 10px; padding: .45em .8em; display: grid; grid-template-columns: auto 1fr;
+    grid-template-rows: auto auto auto; column-gap: .8em; align-items: center; min-width: 0; border-left: 4px solid var(--acento); }
+  .vt-dia b { grid-column: 1 / -1; text-transform: capitalize; font-size: .95em; }
+  .vt-mini { grid-row: 2 / span 2; } .vt-mini svg { width: 2.8em; height: 2.8em; display: block; }
+  .vt-mm { font-size: 1.15em; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vt-texto { color: var(--suave); font-size: .8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vt-prob { grid-column: 1 / -1; color: var(--hoy); font-size: .8em; }
+  .vt-fuente { grid-column: 1 / -1; color: var(--suave); font-size: .75em; }
+  @media (max-height: 700px) { .vt-prev { display: none; } }
+  .vista-solar { grid-template-rows: auto 1fr auto auto; }
+  .vs-ahora { display: flex; align-items: center; gap: 1.4vw; min-width: 0; }
+  .vs-icono svg { width: min(7em, 15vh); height: min(7em, 15vh); display: block; }
+  .vs-etq { color: var(--suave); text-transform: uppercase; letter-spacing: .05em; font-size: .85em; }
+  .vs-kw { font-size: 3em; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .vs-barra { height: .55em; background: var(--panel-2); border-radius: 999px; overflow: hidden; margin-top: .5em; width: min(16em, 100%); }
+  .vs-barra i { display: block; height: 100%; background: var(--sol); border-radius: 999px; }
+  .vs-sub { color: var(--suave); font-size: .85em; margin-top: .3em; }
+  .vs-curva { grid-column: 1 / -1; min-height: 0; background: var(--panel-2); border-radius: 10px; padding: .4em .6em 0; }
+  .vs-curva svg { width: 100%; height: 100%; display: block; }
+  .vs-ejes { grid-column: 1 / -1; position: relative; height: 1.2em; color: var(--suave); font-size: .72em; margin: -.6vh .6em 0; }
+  .vs-ejes span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+  .vs-ejemplo { margin-left: .8em; color: var(--festivo); letter-spacing: .05em; }
+
+  /* ---------- distribución ---------- */
+  main { display: grid; gap: 1.6vw; min-height: 0; grid-template-columns: 1fr 1fr; }
+  section { background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-radius: var(--radio);
+    padding: 1.8vh 1.3vw; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
+  section > h2 { font-size: 1.35em; font-weight: 700; margin-bottom: 1.4vh; display: flex; align-items: center; gap: .6em;
+    text-transform: uppercase; letter-spacing: .06em; }
+  section > h2::before { content: ""; width: .35em; height: 1.1em; border-radius: 3px; background: var(--acento); }
+  section > h2 .sub { margin-left: auto; color: var(--suave); font-weight: 400; font-size: .7em; text-transform: none; letter-spacing: 0; }
+
+  .lista { list-style: none; display: flex; flex-direction: column; gap: 1vh; flex: 1; min-height: 0; overflow: hidden; }
+  .lista > li { animation: entra .6s ease both; }
+  @keyframes entra { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .vacio { color: var(--suave); }
+
+  /* ---------- eventos ---------- */
+  .evento { display: grid; grid-template-columns: 4.2em 1fr; gap: 1em; align-items: center;
+    background: var(--panel-2); border-radius: 10px; padding: .7em .9em; border-left: 5px solid var(--c, var(--borde)); }
+  .evento.es-hoy { box-shadow: inset 0 0 0 2px var(--hoy); }
+  .evento .f { text-align: center; line-height: 1.05; }
+  .evento .f b { display: block; font-size: 1.75em; }
+  .evento .f small { color: var(--suave); text-transform: uppercase; font-size: .72em; letter-spacing: .04em; }
+  .evento .t { font-weight: 600; font-size: 1.08em; line-height: 1.25; }
+  .evento .d { color: var(--suave); font-size: .88em; margin-top: .2em; }
+  .etiqueta { display: inline-block; font-size: .72em; font-weight: 700; text-transform: uppercase; letter-spacing: .05em;
+    padding: .1em .5em; border-radius: 4px; margin-right: .4em; vertical-align: .1em; background: var(--hoy); color: #fff; }
+  .etiqueta.destacada { background: var(--acento); color: var(--fondo); }
+  .leyenda { display: flex; gap: 1.4em; color: var(--suave); font-size: .8em; flex-wrap: wrap; padding-top: 1.2vh; }
+  .leyenda span::before { content: ""; display: inline-block; width: .8em; height: .8em; border-radius: 3px;
+    margin-right: .4em; vertical-align: -.05em; background: var(--c); }
+
+  /* ---------- noticias: lista ---------- */
+  .noticia { display: grid; grid-template-columns: auto 1fr; gap: 1em; align-items: start;
+    background: var(--panel-2); border-radius: 10px; padding: .8em .9em; border-left: 5px solid var(--acento); }
+  .noticia.sin-img { grid-template-columns: 1fr; }
+  .noticia.clicable { cursor: pointer; }
+  .noticia.clicable:hover { box-shadow: inset 0 0 0 1px var(--acento); }
+  .miniatura { position: relative; width: 7.5em; height: 5.2em; border-radius: 8px; overflow: hidden; background: var(--panel); }
+  .miniatura img, .miniatura video { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .play { position: absolute; inset: 0; display: grid; place-items: center; }
+  .play::after { content: ""; width: 2.2em; height: 2.2em; border-radius: 999px; background: rgba(0,0,0,.6)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='white' d='M8 5v14l11-7z'/%3E%3C/svg%3E") center/60% no-repeat; }
+  .n-fecha { color: var(--acento); font-weight: 600; font-size: .82em; }
+  .n-titulo { font-weight: 700; font-size: 1.12em; line-height: 1.25; margin: .15em 0 .3em; }
+  .n-resumen { color: var(--texto); opacity: .85; font-size: .9em; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
+
+  /* ---------- noticias: carrusel ---------- */
+  .carrusel { position: relative; flex: 1; min-height: 0; }
+  .diapo { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 1.2vh;
+    opacity: 0; transform: translateY(12px); transition: opacity .8s ease, transform .8s ease; pointer-events: none; }
+  .diapo.activa { opacity: 1; transform: none; pointer-events: auto; }
+  .diapo .medio { flex: 1 1 auto; min-height: 0; border-radius: 12px; overflow: hidden; background: #000; position: relative; }
+  .diapo .medio img, .diapo .medio video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .diapo .medio img.cubre { object-fit: cover; }
+  .diapo .medio iframe { width: 100%; height: 100%; border: 0; display: block; }
+  .diapo .n-titulo { font-size: 1.55em; }
+  .diapo .n-resumen { -webkit-line-clamp: 4; font-size: 1em; }
+  .diapo.solo-texto .n-titulo { font-size: 2.1em; }
+  .diapo.solo-texto .n-resumen { -webkit-line-clamp: 12; font-size: 1.2em; }
+  .diapo.clicable { cursor: pointer; }
+  .barra { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--acento); width: 0; border-radius: 0 0 0 var(--radio); }
+
+  .paginas { display: flex; gap: .5em; justify-content: center; padding-top: 1.2vh; min-height: 1.8vh; }
+  .paginas i { width: .6em; height: .6em; border-radius: 999px; background: var(--borde); transition: background .4s, width .4s; }
+  .paginas i.on { background: var(--acento); width: 1.6em; }
+  #sec-noticias { position: relative; overflow: hidden; }
+
+  /* ---------- guardias ---------- */
+  .guardias { order: 3; color: var(--texto); display: grid; grid-template-columns: auto 1fr; gap: .4em 1.2em; align-items: center;
+    background: var(--panel); border: 1px solid var(--borde); border-left: 6px solid var(--hoy);
+    border-radius: var(--radio); padding: 1vh 1.2vw; min-width: 0; }
+  .guardias.arriba { order: 1; }
+  .g-etiqueta { line-height: 1.15; white-space: nowrap; }
+  .g-etiqueta b { display: block; font-size: .78em; text-transform: uppercase; letter-spacing: .08em; color: var(--hoy); }
+  .g-etiqueta span { font-size: 1.15em; font-weight: 700; }
+  .g-etiqueta small { display: block; color: var(--suave); font-size: .8em; }
+  .g-ahora { overflow: hidden; min-width: 0; -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent); }
+  .g-ahora.cabe { -webkit-mask-image: none; }
+  .g-pista { display: inline-flex; gap: .7em; white-space: nowrap; }
+  .g-pista.mover { animation: desplazar var(--dur, 30s) linear infinite; }
+  @keyframes desplazar { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+  .chip { display: inline-flex; align-items: baseline; gap: .4em; background: var(--panel-2); border-radius: 999px;
+    padding: .35em .9em; font-size: 1.02em; }
+  .chip b { font-weight: 700; }
+  .chip span { color: var(--suave); font-size: .9em; }
+  .chip.pendiente { box-shadow: inset 0 0 0 1px var(--festivo); }
+  .chip.alerta { animation: latido-g 1.6s ease-in-out infinite; }
+  @keyframes latido-g { 50% { background: color-mix(in srgb, var(--festivo) 30%, var(--panel-2)); } }
+  .chip.alerta b { color: var(--festivo); }
+  @media (prefers-reduced-motion: reduce) { .chip.alerta { animation: none; } }
+  .chip .ic, .chip .cara { display: inline-block; width: 1em; height: 1em; flex: none; vertical-align: -.14em; }
+  .chip .ic { margin-right: .3em; } .chip .cara { margin-left: .3em; }
+  .chip .ic svg, .chip .cara svg { width: 100%; height: 100%; display: block; }
+  .g-despues { grid-column: 2; color: var(--suave); font-size: .85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .g-despues b { color: var(--texto); font-weight: 600; }
+
+  /* guardias en panel grande */
+  .guardias.grande { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto auto; align-items: stretch;
+    flex: 0 0 var(--g-alto, 40vh); min-height: 0; padding: 1.6vh 1.4vw; gap: 1.2vh; }
+  .guardias.grande .g-etiqueta { display: flex; align-items: baseline; gap: .8em; flex-wrap: wrap; }
+  .guardias.grande .g-etiqueta b { display: inline; font-size: 1.05em; }
+  .guardias.grande .g-etiqueta span { font-size: 1.7em; }
+  .guardias.grande .g-ahora { -webkit-mask-image: none; min-height: 0; }
+  .guardias.grande .g-pista { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr));
+    grid-auto-rows: min-content; gap: 1vh 1vw; white-space: normal; width: 100%; align-content: start; }
+  .guardias.grande .g-pista.mover { animation: none; }
+  .guardias.grande .chip { display: flex; flex-direction: column; align-items: flex-start; gap: .25em;
+    border-radius: 12px; padding: .8em 1em; border-left: 5px solid var(--hoy); font-size: 1em; animation: entra .5s ease both; }
+  .guardias.grande .chip b { font-size: 1.45em; line-height: 1.15; }
+  .guardias.grande .chip span { font-size: 1em; }
+  .guardias.grande .chip.pendiente { border-left-color: var(--festivo); box-shadow: none; }
+  .guardias.grande .g-pista.pocos { grid-template-columns: repeat(auto-fill, minmax(26em, 1fr)); }
+  .guardias.grande .g-pista.pocos .chip { padding: 1.1em 1.4em; }
+  .guardias.grande .g-pista.pocos .chip b { font-size: 2.3em; }
+  .guardias.grande .g-pista.pocos .chip span { font-size: 1.35em; }
+  .guardias.grande .g-pista.medio { grid-template-columns: repeat(auto-fill, minmax(21em, 1fr)); }
+  .guardias.grande .g-pista.medio .chip b { font-size: 1.85em; }
+  .guardias.grande .g-pista.medio .chip span { font-size: 1.15em; }
+  .guardias.grande .g-despues { grid-column: 1; font-size: 1em; white-space: normal; }
+  .g-paginas { display: flex; gap: .5em; justify-content: center; }
+  .g-paginas:empty { display: none; }
+  .g-paginas i { width: .6em; height: .6em; border-radius: 999px; background: var(--borde); transition: background .4s, width .4s; }
+  .g-paginas i.on { background: var(--hoy); width: 1.6em; }
+
+  /* ---------- detalle de noticia ---------- */
+  .detalle { position: fixed; inset: 0; background: rgba(0,0,0,.65); display: grid; place-items: center; padding: 16px; z-index: 10;
+    font-size: 16px; animation: entra .25s ease both; }
+  .detalle-caja { background: var(--panel); color: var(--texto); border: 1px solid var(--borde); border-radius: 16px;
+    width: min(860px, 100%); max-height: calc(100vh - 32px); overflow: auto; padding: 24px; position: relative; }
+  .detalle-caja h3 { font-size: 1.6em; line-height: 1.2; margin: .2em 0 .6em; padding-right: 2em; }
+  .detalle-caja .texto { line-height: 1.6; white-space: pre-line; }
+  .detalle-medios { display: grid; gap: 12px; margin: 16px 0; }
+  .detalle-medios img, .detalle-medios video { width: 100%; border-radius: 10px; display: block; background: #000; }
+  .detalle-medios .yt { position: relative; padding-top: 56.25%; border-radius: 10px; overflow: hidden; }
+  .detalle-medios .yt iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .detalle .cerrar { position: absolute; top: 14px; right: 14px; width: 2.2em; height: 2.2em; border-radius: 999px;
+    border: 1px solid var(--borde); background: var(--panel-2); color: var(--texto); font-size: 1em; cursor: pointer; }
+  .detalle .enlace { display: inline-block; margin-top: 16px; padding: .6em 1.1em; border-radius: 8px;
+    background: var(--acento); color: var(--fondo); font-weight: 700; text-decoration: none; }
+
+  @media (max-width: 900px) {
+    html, body { height: auto; }
+    body { overflow: auto; font-size: calc(15px * var(--escala)); }
+    .kiosko { height: auto; min-height: 100vh; padding: 12px; gap: 12px; }
+    header { flex-wrap: wrap; gap: 10px; }
+    .centro h1 { font-size: 1.35em; }
+    .derecha-cab { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+    .reloj .hora { font-size: 1.8em; }
+    .tiempo { order: 3; width: 100%; margin: 0; padding: 0; justify-content: flex-start; }
+    .t-prevision { display: none; }
+    main { grid-template-columns: 1fr !important; grid-template-rows: none !important; gap: 12px; }
+    section { padding: 14px; }
+    .lista { overflow: visible; flex: none; }
+    .paginas { display: none; }
+    .carrusel { flex: none; height: 75vh; }
+    .guardias, .guardias.arriba { grid-template-columns: 1fr; padding: 12px; order: 1; }   /* en el móvil, lo primero */
+    .guardias.grande { flex: none; }
+    .guardias.grande .g-pista { grid-template-columns: 1fr; }
+    .g-paginas { display: none; }
+    .g-ahora { -webkit-mask-image: none; }
+    .g-pista { flex-wrap: wrap; white-space: normal; }
+    .g-pista.mover { animation: none; }
+    .g-despues { grid-column: 1; white-space: normal; }
+  }
+
+  /* ---------- diseño por huecos (cada pantalla elige plantilla y qué va en cada hueco) ---------- */
+  main.huecos { grid-template-columns: 1fr; }
+  main.huecos > section, main.huecos > .guardias { min-height: 0; min-width: 0; }
+  main.huecos > .guardias.en-hueco { flex: none; height: auto; order: 0; }
+  #sec-eventos.compacta .evento { padding: .45em .7em; gap: .7em; grid-template-columns: 3.4em 1fr; }
+  #sec-eventos.compacta .evento .f b { font-size: 1.35em; }
+  #sec-eventos.compacta .evento .t { font-size: 1em; }
+  #sec-eventos.compacta .lista { gap: .6vh; }
+  .sin-titulo > h2 { display: none !important; }
+  .vista-fija { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .vista-fija > .vista-tiempo { flex: 1; }
+  .vista-fija .vacio { margin: auto; }
+  .reloj-grande { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 0; }
+  .reloj-grande .rg-hora { font-size: min(9em, 20vh); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .reloj-grande .rg-fecha { color: var(--suave); font-size: 1.5em; margin-top: .4em; }
+  .reloj-grande .rg-fecha::first-letter { text-transform: uppercase; }
+  .texto-libre { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .6em; min-height: 0; overflow: hidden; }
+  .texto-libre .tl-titulo { font-size: 2.4em; font-weight: 700; line-height: 1.15; }
+  .texto-libre .tl-texto { font-size: 1.3em; line-height: 1.45; white-space: pre-line; color: var(--texto); opacity: .9; }
+  header.compacta { padding-bottom: .6vh; }
+  header.compacta .logo { width: 2.4em; height: 2.4em; }
+  header.compacta h1 { font-size: 1.4em; }
+  header.compacta .centro p { display: none; }
+  header.compacta .reloj .hora { font-size: 1.9em; }
+  header.compacta .t-temp { font-size: 1.9em; }
+  /* cinta de abajo: titulares, eventos o un texto que pasa */
+  .cinta { order: 4; flex: none; display: flex; align-items: center; gap: 1em; overflow: hidden; background: var(--panel);
+    border: 1px solid var(--borde); border-left: 6px solid var(--acento); border-radius: var(--radio); padding: .7vh 1vw; font-size: 1.15em; }
+  .cinta .c-etq { flex: none; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--acento); font-size: .8em; }
+  .cinta .c-zona { flex: 1; overflow: hidden; min-width: 0; -webkit-mask-image: linear-gradient(90deg, transparent, #000 2%, #000 96%, transparent); }
+  .cinta .c-pista { display: inline-flex; white-space: nowrap; animation: desplazar var(--dur, 60s) linear infinite; }
+  .cinta .c-pista span { padding-right: 3em; }
+  .cinta .c-pista span::before { content: "•"; color: var(--acento); margin-right: .8em; }
+  @media (prefers-reduced-motion: reduce) { .cinta .c-pista { animation: none; } }
+  @media (max-width: 900px) { main.huecos > * { grid-area: auto !important; } .reloj-grande .rg-hora { font-size: 4em; } }
+
+  .aviso { position: fixed; right: 1.6vw; bottom: 1.2vh; background: var(--festivo); color: #fff; padding: .4em .8em;
+    border-radius: 8px; font-size: .8em; display: none; }
+</style>
+</head>
+<body>
+<div class="kiosko">
+  <header>
+    <div class="centro">
+      <img class="logo" src="/icono.png" alt="">
+      <div>
+        <h1 id="nombre-centro">TrigoTV</h1>
+        <p id="subtitulo">IES Felipe Trigo · Móstoles</p>
+      </div>
+    </div>
+    <div class="tiempo" id="tiempo" hidden>
+      <div class="t-ahora">
+        <div id="t-icono"></div>
+        <div class="t-temp" id="t-temp"></div>
+        <div class="t-det"><b id="t-cielo"></b><span id="t-minmax"></span><span id="t-extra"></span><small id="t-fuente"></small></div>
+      </div>
+      <div class="t-prevision" id="t-prevision"></div>
+    </div>
+    <div class="derecha-cab">
+      <div class="sesion" id="sesion" hidden>
+        <span id="sesion-usuario"></span>
+        <a href="/admin" id="sesion-admin" hidden>Administración</a>
+        <button type="button" id="sesion-salir">Salir</button>
+      </div>
+      <div class="reloj" id="reloj">
+        <div class="hora" id="hora">--:--</div>
+        <div class="fecha" id="fecha"></div>
+      </div>
+    </div>
+  </header>
+
+  <div class="guardias" id="guardias" hidden>
+    <div class="g-etiqueta" id="g-etiqueta"></div>
+    <div class="g-ahora" id="g-ahora"><div class="g-pista" id="g-pista"></div></div>
+    <div class="g-despues" id="g-despues" hidden></div>
+    <div class="g-paginas" id="g-paginas"></div>
+  </div>
+
+  <main id="principal">
+    <section id="sec-tiempo" hidden><h2 class="titulo-sec">El tiempo</h2><div class="vista-fija"><div class="vista-tiempo" id="vt-fija"></div></div></section>
+    <section id="sec-solar" hidden><h2 class="titulo-sec">Energía solar</h2><div class="vista-fija"><div class="vista-tiempo vista-solar" id="vs-fija"></div></div></section>
+    <section id="sec-reloj" hidden><h2 class="titulo-sec">Hora</h2><div class="reloj-grande"><div class="rg-hora" id="rg-hora"></div><div class="rg-fecha" id="rg-fecha"></div></div></section>
+    <section id="sec-eventos">
+      <h2 class="titulo-sec">Próximos eventos <span class="sub" id="eventos-act"></span></h2>
+      <ul class="lista" id="lista-eventos"></ul>
+      <div class="paginas" id="pag-eventos"></div>
+      <div class="leyenda" id="leyenda">
+        <span style="--c: var(--festivo)">Festivo / no lectivo</span>
+        <span style="--c: var(--alta)">Prioridad alta</span>
+        <span style="--c: var(--media)">Prioridad media</span>
+        <span style="--c: var(--baja)">Prioridad baja</span>
+      </div>
+    </section>
+
+    <section id="sec-noticias">
+      <h2 class="titulo-sec">Noticias <span class="sub" id="noticias-act"></span></h2>
+      <ul class="lista" id="lista-noticias"></ul>
+      <div class="carrusel" id="carrusel" hidden></div>
+      <div class="vista-tiempo" id="vista-tiempo" hidden></div>
+      <div class="vista-tiempo vista-solar" id="vista-solar" hidden></div>
+      <div class="paginas" id="pag-noticias"></div>
+      <div class="barra" id="barra"></div>
+    </section>
+  </main>
+  <div class="cinta" id="cinta" hidden><span class="c-etq" id="c-etq"></span><div class="c-zona"><div class="c-pista" id="c-pista"></div></div></div>
+</div>
+<div class="aviso" id="aviso">Sin conexión con el servidor · mostrando últimos datos</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const VISTA_PREVIA = new URLSearchParams(location.search).get("vista") === "previa";
+const PANTALLA = (new URLSearchParams(location.search).get("pantalla") || "").toLowerCase();   // jefatura, hall, sala…
+const CONFIG = { urlEventos: "datos/eventos.json", urlNoticias: "datos/noticias.json", urlApariencia: "datos/apariencia.json",
+                 recargaDatosMin: 5, recargaCompletaHoras: 6 };
+let A = {   // apariencia (la sustituye la que guarda el panel de administración)
+  nombre: "TrigoTV", subtitulo: "IES Felipe Trigo · Móstoles", colores: {}, tamano_letra: 100,
+  distribucion: "eventos-noticias", proporcion: 50, noticias_modo: "lista", noticias_origen: "ambas",
+  mostrar_reloj: true, mostrar_leyenda: true, mostrar_titulos: true, dias_adelante: 60, segundos_pagina: 15, segundos_noticia: 12,
+  guardias_posicion: "abajo", guardias_siguiente: true, guardias_ausente: false,
+  guardias_tamano: "grande", guardias_alto: 40, max_eventos: 5,
+  tiempo_mostrar: "alternar", tiempo_prevision: true, tiempo_segundos: 15, solar_mostrar: "alternar", solar_segundos: 15
+};
+const COLORES = { festivo: "var(--festivo)", alta: "var(--alta)", media: "var(--media)", baja: "var(--baja)" };
+let eventos = [], noticias = [], rol = null, guardias = { fecha: null, filas: [] };
+
+/* ---------- utilidades ---------- */
+const pad = n => String(n).padStart(2, "0");
+const claveDia = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const aFecha = s => { const [a, m, d] = s.slice(0, 10).split("-").map(Number); return new Date(a, m - 1, d); };
+const horaDe = s => s.length > 10 ? s.slice(11, 16) : "";
+const fmt = (d, o) => d.toLocaleDateString("es-ES", o);
+const enMovil = () => matchMedia("(max-width: 900px)").matches;
+const urlSegura = u => typeof u === "string" && /^https?:\/\//i.test(u);
+const ytEmbed = (id, extra = "") => `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?rel=0&modestbranding=1&playsinline=1${extra}`;
+function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
+
+/* ---------- apariencia ---------- */
+// colores propios de cada sección: si se elige un fondo, el texto, las tarjetas y los bordes se ajustan solos para que se lea bien
+const aRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const aHex = c => "#" + c.map(v => Math.round(v).toString(16).padStart(2, "0")).join("");
+const mezclar = (a, b, t) => { const x = aRGB(a), y = aRGB(b); return aHex(x.map((v, i) => v + (y[i] - v) * t)); };
+const luz = h => { const c = aRGB(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const contraste = (a, b) => { const x = luz(a), y = luz(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+const esColor = c => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+function colorearSeccion(caja, conf, varAcento) {
+  const s = caja.style;
+  ["--panel", "--panel-2", "--borde", "--texto", "--suave", "--cab-linea", "--cab-hora", varAcento].forEach(v => s.removeProperty(v));
+  conf = conf || {};
+  const fondo = esColor(conf.fondo) ? conf.fondo : "", acento = esColor(conf.acento) ? conf.acento : "";
+  caja.classList.toggle("con-fondo", !!fondo);
+  if (fondo) {
+    let texto = esColor(A.colores.texto) ? A.colores.texto : "#eef3f8";
+    if (contraste(fondo, texto) < 4.5) texto = contraste(fondo, "#111820") >= contraste(fondo, "#ffffff") ? "#111820" : "#ffffff";
+    s.setProperty("--panel", fondo);
+    s.setProperty("--panel-2", mezclar(fondo, texto, .08));
+    s.setProperty("--borde", mezclar(fondo, texto, .2));
+    s.setProperty("--texto", texto);
+    s.setProperty("--suave", mezclar(texto, fondo, .3));
+  }
+  if (acento) {
+    s.setProperty(varAcento, acento);
+    if (caja.tagName === "HEADER") { s.setProperty("--cab-linea", acento); s.setProperty("--cab-hora", acento); }
+  }
+}
+function aplicarApariencia(nueva) {
+  A = { ...A, ...nueva };
+  const r = document.documentElement.style;
+  const mapa = { fondo: "--fondo", panel: "--panel", panel2: "--panel-2", borde: "--borde", texto: "--texto", suave: "--suave",
+                 acento: "--acento", hoy: "--hoy", festivo: "--festivo", alta: "--alta", media: "--media", baja: "--baja" };
+  for (const [k, v] of Object.entries(A.colores || {})) if (mapa[k]) r.setProperty(mapa[k], v);
+  r.setProperty("--escala", (A.tamano_letra || 100) / 100);
+  r.colorScheme = A.modo === "claro" ? "light" : "dark";
+  r.setProperty("--sol", "#f5b62a");
+  r.setProperty("--nube", A.modo === "claro" ? "#8d99a6" : "#c9d3de");
+  r.setProperty("--nube-clara", A.modo === "claro" ? "#b4bec9" : "#eef2f6");
+  const S = A.secciones || {};
+  colorearSeccion(document.querySelector(".kiosko > header"), S.cabecera, "--acento");
+  colorearSeccion($("sec-eventos"), S.eventos, "--acento");
+  colorearSeccion($("sec-noticias"), S.noticias, "--acento");
+  colorearSeccion($("guardias"), S.guardias, "--hoy");
+  $("nombre-centro").textContent = A.nombre || "";
+  $("subtitulo").textContent = A.subtitulo || "";
+  document.title = (A.nombre || "TrigoTV") + (A.subtitulo ? " · " + A.subtitulo.split("·")[0].trim() : "");
+  $("reloj").hidden = !A.mostrar_reloj;
+  $("leyenda").hidden = !A.mostrar_leyenda;
+  document.querySelectorAll(".titulo-sec").forEach(h => h.hidden = !A.mostrar_titulos);
+
+  const main = $("principal"), p = A.proporcion || 50, d = A.distribucion;
+  const ev = $("sec-eventos"), no = $("sec-noticias");
+  quitarDiseno();
+  if (A.diseno && A.diseno.huecos) { aplicarDiseno(A.diseno); }
+  else {
+  ev.hidden = d === "solo-noticias"; no.hidden = d === "solo-eventos";
+  main.style.gridTemplateColumns = main.style.gridTemplateRows = "";
+  ev.style.order = no.style.order = "";
+  if (d === "eventos-noticias") main.style.gridTemplateColumns = `${p}fr ${100 - p}fr`;
+  if (d === "noticias-eventos") { main.style.gridTemplateColumns = `${100 - p}fr ${p}fr`; no.style.order = -1; }
+  if (d === "eventos-arriba") { main.style.gridTemplateColumns = "1fr"; main.style.gridTemplateRows = `${p}fr ${100 - p}fr`; }
+  if (d === "noticias-arriba") { main.style.gridTemplateColumns = "1fr"; main.style.gridTemplateRows = `${100 - p}fr ${p}fr`; no.style.order = -1; }
+  if (d.startsWith("solo-")) { main.style.gridTemplateColumns = "1fr"; }
+  }
+  $("guardias").classList.toggle("arriba", A.guardias_posicion === "arriba");
+  $("guardias").classList.toggle("grande", A.guardias_tamano !== "franja" || A.guardias_posicion === "hueco");
+  $("guardias").style.setProperty("--g-alto", (A.guardias_alto || 40) + "vh");
+  firmaGuardias = "";
+  pintarTiempo();
+  requestAnimationFrame(() => { pintarEventos(); pintarNoticias(); pintarGuardias(); pintarFijos(); pintarCinta(); });
+}
+
+/* ---------- diseño por huecos ---------- */
+// plantilla → filas de la cuadrícula (h0 = el hueco grande o el primero), columnas y filas según la proporción p
+const PLANTILLAS = {
+  "una":            p => [['"h0"'], "1fr", "1fr"],
+  "dos-columnas":   p => [['"h0 h1"'], `${p}fr ${100 - p}fr`, "1fr"],
+  "dos-filas":      p => [['"h0"', '"h1"'], "1fr", `${p}fr ${100 - p}fr`],
+  "grande-lateral": p => [['"h0 h1"', '"h0 h2"'], `${p}fr ${100 - p}fr`, "1fr 1fr"],
+  "lateral-grande": p => [['"h1 h0"', '"h2 h0"'], `${100 - p}fr ${p}fr`, "1fr 1fr"],
+  "grande-abajo":   p => [['"h0 h0"', '"h1 h2"'], "1fr 1fr", `${p}fr ${100 - p}fr`],
+  "tres-columnas":  p => [['"h0 h1 h2"'], "1fr 1fr 1fr", "1fr"],
+  "cuadricula":     p => [['"h0 h1"', '"h2 h3"'], `${p}fr ${100 - p}fr`, "1fr 1fr"],
+  "grande-tres":    p => [['"h0 h1"', '"h0 h2"', '"h0 h3"'], `${p}fr ${100 - p}fr`, "1fr 1fr 1fr"],
+};
+const SECCION_DE = { eventos: "sec-eventos", noticias: "sec-noticias", tiempo: "sec-tiempo", solar: "sec-solar", reloj: "sec-reloj", guardias: "guardias" };
+let D = null;                                      // diseño en uso (null = el de siempre)
+function quitarDiseno() {
+  const main = $("principal");
+  main.classList.remove("huecos");
+  main.style.gridTemplateAreas = "";
+  document.querySelectorAll(".texto-libre-sec").forEach(x => x.remove());
+  ["sec-tiempo", "sec-solar", "sec-reloj"].forEach(id => $(id).hidden = true);
+  for (const id of ["sec-eventos", "sec-noticias", "sec-tiempo", "sec-solar", "sec-reloj", "guardias"]) {
+    const e = $(id); e.style.gridArea = ""; e.classList.remove("sin-titulo", "compacta");
+  }
+  const g = $("guardias");
+  if (g.parentNode === main) { main.before(g); g.classList.remove("en-hueco"); }
+  const cab = document.querySelector(".kiosko > header");
+  cab.hidden = false; cab.classList.remove("compacta");
+  $("cinta").hidden = true;
+  D = null;
+}
+function aplicarDiseno(d) {
+  D = d;
+  const main = $("principal");
+  const [filas, cols, rows] = (PLANTILLAS[d.plantilla] || PLANTILLAS.una)(d.proporcion || 60);
+  main.classList.add("huecos");
+  main.style.gridTemplateAreas = filas.join(" ");
+  main.style.gridTemplateColumns = cols; main.style.gridTemplateRows = rows;
+  $("sec-eventos").hidden = $("sec-noticias").hidden = true;
+  $("sec-eventos").style.order = $("sec-noticias").style.order = "";
+  d.huecos.forEach((h, i) => {
+    let caja;
+    if (h.contenido === "texto") {
+      caja = el("section", "texto-libre-sec");
+      if (h.titulo) caja.append(el("h2", "titulo-sec", h.titulo));
+      const tl = el("div", "texto-libre");
+      if (h.texto) tl.append(el("div", "tl-texto", h.texto));
+      caja.append(tl);
+      main.append(caja);
+    } else {
+      caja = $(SECCION_DE[h.contenido]);
+      if (h.contenido === "guardias") { main.append(caja); caja.classList.add("en-hueco", "grande"); }
+    }
+    if (h.contenido !== "guardias") caja.hidden = false;
+    caja.style.gridArea = "h" + i;
+    caja.classList.toggle("sin-titulo", h.titulo_visible === false && h.contenido !== "texto");
+    if (h.contenido === "eventos") caja.classList.toggle("compacta", h.estilo === "compacta");
+  });
+  const cab = document.querySelector(".kiosko > header");
+  cab.hidden = d.cabecera === "oculta";
+  cab.classList.toggle("compacta", d.cabecera === "compacta");
+}
+const enHueco = c => !!(D && D.huecos.some(h => h.contenido === c));
+function pintarFijos() {
+  if (enHueco("tiempo")) { const v = $("vt-fija"); if (elTiempo.temp != null) pintarVistaTiempo(v); else { v.innerHTML = ""; v.append(el("p", "vacio", "Sin datos del tiempo todavía")); } }
+  if (enHueco("solar")) { const v = $("vs-fija"); if (elSolar.activo && elSolar.potencia_kw != null) pintarVistaSolar(v); else { v.innerHTML = ""; v.append(el("p", "vacio", "La fotovoltaica no está activada en Configuración")); } }
+  reloj();
+}
+/* cinta de abajo */
+let firmaCinta = "";
+function pintarCinta() {
+  const c = $("cinta"), tipo = D ? D.cinta : "no";
+  if (!D || tipo === "no") { c.hidden = true; firmaCinta = ""; return; }
+  let etq = "", textos = [];
+  if (tipo === "texto") { etq = "Aviso"; textos = [D.cinta_texto]; }
+  if (tipo === "noticias") { etq = "Noticias"; textos = noticiasVisibles().slice(0, 12).map(n => n.titulo).filter(Boolean); }
+  if (tipo === "eventos") {
+    etq = "Próximamente"; const hoy = claveDia(new Date());
+    textos = eventos.filter(e => e.fin.slice(0, 10) >= hoy).sort((a, b) => a.inicio.localeCompare(b.inicio)).slice(0, 10)
+      .map(e => { const f = aFecha(e.inicio < hoy ? hoy : e.inicio.slice(0, 10)); return `${e.inicio.slice(0, 10) <= hoy ? "Hoy" : fmt(f, { weekday: "short", day: "numeric", month: "short" })}: ${e.titulo}`; });
+  }
+  const firma = JSON.stringify([tipo, textos, D.cinta_velocidad, innerWidth]);
+  c.hidden = !textos.length;
+  if (firma === firmaCinta || !textos.length) return;
+  firmaCinta = firma;
+  $("c-etq").textContent = etq;
+  const pista = $("c-pista"); pista.innerHTML = "";
+  const llenar = () => textos.forEach(t => pista.append(el("span", null, t)));
+  llenar();
+  requestAnimationFrame(() => {             // dos copias iguales seguidas: así el desplazamiento no tiene cortes
+    const zona = pista.parentNode.clientWidth;
+    for (let n = 0; pista.scrollWidth < zona && n < 20; n++) llenar();
+    const ancho = pista.scrollWidth;
+    pista.innerHTML += pista.innerHTML;
+    const vel = { lenta: 40, normal: 70, rapida: 110 }[D.cinta_velocidad] || 70;   // píxeles por segundo
+    pista.style.setProperty("--dur", Math.max(12, ancho / vel) + "s");
+  });
+}
+
+/* ---------- reloj ---------- */
+function reloj() {
+  const ahora = new Date();
+  $("hora").textContent = ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  $("fecha").textContent = fmt(ahora, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  if (!$("sec-reloj").hidden) { $("rg-hora").textContent = $("hora").textContent; $("rg-fecha").textContent = fmt(ahora, { weekday: "long", day: "numeric", month: "long" }); }
+}
+
+/* ---------- carga de datos ---------- */
+async function cargar(url) {
+  const r = await fetch(url + "?t=" + Date.now() + (PANTALLA ? "&pantalla=" + encodeURIComponent(PANTALLA) : ""), { cache: "no-store" });
+  if (r.status === 401) { if (!VISTA_PREVIA) location.replace("/login" + (PANTALLA ? "?pantalla=" + encodeURIComponent(PANTALLA) : "")); throw new Error("sesión caducada"); }
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+const sello = iso => iso ? "act. " + new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
+
+async function cargarApariencia() {
+  try { const a = await cargar(CONFIG.urlApariencia); delete a.temas; aplicarApariencia(a); } catch (e) {}
+}
+async function actualizarDatos() {
+  let fallo = false;
+  try { const d = await cargar(CONFIG.urlEventos); eventos = d.eventos || []; $("eventos-act").textContent = sello(d.actualizado); }
+  catch (e) { fallo = true; }
+  try { const d = await cargar(CONFIG.urlNoticias); const n = d.noticias || [];
+        if (JSON.stringify(n) !== JSON.stringify(noticias)) { noticias = n; pintarNoticias(); }
+        $("noticias-act").textContent = sello(d.actualizado); }
+  catch (e) { fallo = true; }
+  $("aviso").style.display = fallo && !VISTA_PREVIA ? "block" : "none";
+  pintarEventos(); pintarCinta();
+}
+
+/* ---------- paginación automática ---------- */
+const paginadores = {};
+function paginar(idLista, idPuntos, elementos, vacio) {
+  clearInterval(paginadores[idLista]);
+  const ul = $(idLista), puntos = $(idPuntos);
+  ul.innerHTML = ""; puntos.innerHTML = "";
+  if (!elementos.length) { ul.appendChild(el("li", "vacio", vacio)); return; }
+  if (enMovil()) { elementos.forEach(e => ul.appendChild(e)); return; }
+  const paginas = [[]];
+  for (const e of elementos) {
+    ul.appendChild(e);
+    if (ul.scrollHeight > ul.clientHeight + 1 && paginas[paginas.length - 1].length) { ul.innerHTML = ""; ul.appendChild(e); paginas.push([]); }
+    paginas[paginas.length - 1].push(e);
+  }
+  let actual = 0;
+  const mostrar = () => {
+    ul.innerHTML = "";
+    paginas[actual].forEach((e, i) => { e.style.animationDelay = (i * 60) + "ms"; ul.appendChild(e); });
+    [...puntos.children].forEach((p, i) => p.classList.toggle("on", i === actual));
+  };
+  if (paginas.length > 1) {
+    paginas.forEach(() => puntos.appendChild(document.createElement("i")));
+    paginadores[idLista] = setInterval(() => {
+      if (idLista === "lista-noticias" && actual + 1 === paginas.length && finRondaNoticias()) return;
+      actual = (actual + 1) % paginas.length; mostrar();
+    }, (A.segundos_pagina || 15) * 1000);
+  }
+  mostrar();
+  return paginas.length;
+}
+
+/* ---------- eventos ---------- */
+function pintarEventos() {
+  if ($("sec-eventos").hidden) return;
+  const hoy = new Date(), claveHoy = claveDia(hoy);
+  const limite = new Date(hoy); limite.setDate(limite.getDate() + (A.dias_adelante || 60));
+  const claveLimite = claveDia(limite);
+  const futuros = eventos.filter(e => e.fin.slice(0, 10) >= claveHoy && e.inicio.slice(0, 10) <= claveLimite)
+                         .sort((a, b) => a.inicio.localeCompare(b.inicio));
+  const items = [];
+  for (const e of futuros) {
+    const prev = items[items.length - 1];
+    if (prev && e.tipo === "festivo" && prev.tipo === "festivo") {
+      const sig = aFecha(prev.fin); sig.setDate(sig.getDate() + 1);
+      const seguido = claveDia(sig) === e.inicio.slice(0, 10) || e.inicio.slice(0, 10) <= prev.fin.slice(0, 10);
+      const vac = /^Vacaciones/;
+      if (seguido && (prev.titulo === e.titulo || vac.test(prev.titulo) || vac.test(e.titulo))) {
+        if (vac.test(e.titulo) && !vac.test(prev.titulo)) prev.titulo = e.titulo;
+        if (e.fin > prev.fin) prev.fin = e.fin;
+        continue;
+      }
+    }
+    items.push({ ...e });
+  }
+  const elementos = items.slice(0, A.max_eventos || 5).map(e => {
+    const ini = aFecha(e.inicio), fin = aFecha(e.fin);
+    const empezado = e.inicio.slice(0, 10) < claveHoy;
+    const ref = empezado ? aFecha(claveHoy) : ini;
+    const diff = Math.round((ref - aFecha(claveHoy)) / 864e5);
+    const varios = e.fin.slice(0, 10) !== e.inicio.slice(0, 10);
+    let cuando = diff === 0 ? "" : diff === 1 ? "mañana" : fmt(ini, { weekday: "long" });
+    if (horaDe(e.inicio)) cuando += (cuando ? " · " : "") + `${horaDe(e.inicio)}–${horaDe(e.fin)}`;
+    if (varios) cuando += (cuando ? " · " : "") + `hasta el ${fmt(fin, { day: "numeric", month: "short" })}`;
+    if (e.descripcion) cuando += (cuando ? " · " : "") + e.descripcion;
+    const li = el("li", "evento" + (diff === 0 ? " es-hoy" : ""));
+    li.style.setProperty("--c", COLORES[e.tipo] || "var(--borde)");
+    const f = el("div", "f"); f.append(el("b", null, ref.getDate()), el("small", null, fmt(ref, { month: "short" }).replace(".", "")));
+    const cuerpo = el("div"), t = el("div", "t");
+    if (diff === 0) t.appendChild(el("span", "etiqueta", "Hoy"));
+    t.appendChild(document.createTextNode(e.titulo));
+    cuerpo.appendChild(t);
+    if (cuando) cuerpo.appendChild(el("div", "d e-cuando", cuando));
+    li.append(f, cuerpo);
+    return li;
+  });
+  paginar("lista-eventos", "pag-eventos", elementos, "No hay eventos próximos");
+}
+
+/* ---------- noticias ---------- */
+function noticiasVisibles() {
+  const o = A.noticias_origen || "ambas";
+  return noticias.filter(n => o === "ambas" || (o === "centro" ? n.origen === "centro" : n.origen !== "centro"));
+}
+function primerMedio(n) {
+  if (n.medios && n.medios.length) return n.medios[0];
+  return n.imagen ? { tipo: "imagen", url: n.imagen } : null;
+}
+const fechaLarga = f => f ? fmt(aFecha(f), { weekday: "long", day: "numeric", month: "long" }) : "";
+const puedeAbrir = () => rol && rol !== "pantalla";
+
+function miniatura(m) {
+  const c = el("div", "miniatura");
+  if (m.tipo === "video") {
+    const v = el("video"); v.src = m.url; v.muted = true; v.autoplay = true; v.loop = true; v.playsInline = true; v.preload = "metadata";
+    c.appendChild(v);
+  } else {
+    const img = el("img"); img.alt = ""; img.loading = "lazy";
+    img.src = m.tipo === "youtube" ? `https://i.ytimg.com/vi/${encodeURIComponent(m.id)}/hqdefault.jpg` : m.url;
+    img.onerror = () => c.remove();
+    c.appendChild(img);
+    if (m.tipo === "youtube") c.appendChild(el("div", "play"));
+  }
+  return c;
+}
+
+function cabeceraNoticia(n, cont) {
+  if (n.fecha) cont.appendChild(el("div", "n-fecha", fechaLarga(n.fecha)));
+  const t = el("div", "n-titulo");
+  if (n.destacada) t.appendChild(el("span", "etiqueta destacada", "Destacada"));
+  t.appendChild(document.createTextNode(n.titulo || ""));
+  cont.appendChild(t);
+  if (n.resumen) cont.appendChild(el("div", "n-resumen", n.resumen));
+}
+
+let timerCarrusel = null;
+function pintarNoticias() {
+  if ($("sec-noticias").hidden) return;
+  if (faseNoticias !== "noticias") return;           // se repintan al volver del tiempo o de la fotovoltaica
+  clearTimeout(timerCarrusel); clearInterval(paginadores["lista-noticias"]);
+  const lista = noticiasVisibles(), carrusel = A.noticias_modo === "carrusel";
+  $("lista-noticias").hidden = carrusel; $("carrusel").hidden = !carrusel;
+  $("barra").style.display = carrusel ? "" : "none";
+  if (carrusel) return pintarCarrusel(lista);
+  $("carrusel").innerHTML = "";
+  const elementos = lista.map(n => {
+    const li = el("li", "noticia"), m = primerMedio(n);
+    if (m) li.appendChild(miniatura(m)); else li.classList.add("sin-img");
+    const cuerpo = el("div"); cabeceraNoticia(n, cuerpo); li.appendChild(cuerpo);
+    if (puedeAbrir()) { li.classList.add("clicable"); li.addEventListener("click", () => abrirDetalle(n)); }
+    return li;
+  });
+  const paginas = paginar("lista-noticias", "pag-noticias", elementos, "Sin noticias disponibles");
+  if (!(paginas > 1)) temporizarRonda(A.segundos_pagina || 15);
+}
+
+function pintarCarrusel(lista) {
+  const car = $("carrusel"), puntos = $("pag-noticias");
+  car.innerHTML = ""; puntos.innerHTML = ""; $("lista-noticias").innerHTML = "";
+  if (!lista.length) { car.appendChild(el("p", "vacio", "Sin noticias disponibles")); temporizarRonda(A.segundos_noticia || 12); return; }
+  const diapos = lista.map(n => {
+    const d = el("article", "diapo"), m = primerMedio(n);
+    if (m) {
+      const caja = el("div", "medio");
+      d.dataset.tipo = m.tipo; d.dataset.ytid = m.id || ""; d.dataset.url = m.url || "";
+      if (m.tipo === "imagen") { const img = el("img"); img.alt = ""; img.src = m.url; caja.appendChild(img); }
+      else if (m.tipo === "youtube") { const img = el("img", "cubre"); img.alt = ""; img.src = `https://i.ytimg.com/vi/${encodeURIComponent(m.id)}/hqdefault.jpg`; caja.appendChild(img); }
+      d.appendChild(caja);
+    } else d.classList.add("solo-texto");
+    const txt = el("div"); cabeceraNoticia(n, txt); d.appendChild(txt);
+    if (puedeAbrir()) { d.classList.add("clicable"); d.addEventListener("click", () => abrirDetalle(n)); }
+    car.appendChild(d); puntos.appendChild(document.createElement("i"));
+    return d;
+  });
+  let i = 0;
+  const mostrar = () => {
+    clearTimeout(timerCarrusel);
+    diapos.forEach((d, k) => {
+      d.classList.toggle("activa", k === i);
+      const caja = d.querySelector(".medio");
+      if (!caja) return;
+      // los vídeos solo existen mientras su diapositiva está a la vista
+      if (k !== i) { caja.querySelectorAll("video, iframe").forEach(x => x.remove()); caja.querySelector("img") && (caja.querySelector("img").hidden = false); }
+    });
+    [...puntos.children].forEach((p, k) => p.classList.toggle("on", k === i));
+    const d = diapos[i], caja = d.querySelector(".medio");
+    let dur = (A.segundos_noticia || 12) * 1000;
+    const siguiente = () => { if (i + 1 === diapos.length && finRondaNoticias()) return; i = (i + 1) % diapos.length; mostrar(); };
+    if (caja && d.dataset.tipo === "video") {
+      const v = el("video"); v.src = d.dataset.url; v.muted = true; v.autoplay = true; v.playsInline = true;
+      v.loop = diapos.length === 1; caja.appendChild(v);
+      const inicio = Date.now();
+      if (diapos.length > 1) v.addEventListener("ended", () => setTimeout(siguiente, Math.max(0, dur - (Date.now() - inicio))));
+      dur = 5 * 60 * 1000;                              // tope por si el vídeo no avisa al terminar
+    } else if (caja && d.dataset.tipo === "youtube") {
+      const f = el("iframe"); f.allow = "autoplay; encrypted-media"; f.title = "Vídeo";
+      f.src = ytEmbed(d.dataset.ytid, `&autoplay=1&mute=1&controls=0&loop=1&playlist=${encodeURIComponent(d.dataset.ytid)}`);
+      caja.querySelector("img").hidden = true; caja.appendChild(f);
+      dur = Math.max(dur, 30000);
+    }
+    const barra = $("barra");
+    barra.style.transition = "none"; barra.style.width = "0";
+    requestAnimationFrame(() => requestAnimationFrame(() => { barra.style.transition = `width ${dur / 1000}s linear`; barra.style.width = "100%"; }));
+    if (diapos.length > 1) timerCarrusel = setTimeout(siguiente, dur);      // con una sola noticia se queda fija
+    else temporizarRonda(dur / 1000);                                          // …salvo para dejar paso al tiempo
+  };
+  mostrar();
+}
+
+/* ---------- guardias: profesores de la hora actual ---------- */
+const ahoraHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+async function cargarGuardias() {
+  try { guardias = await cargar("datos/guardias.json"); } catch (e) {}
+  pintarGuardias();
+}
+function franjasDeGuardia() {
+  const mapa = new Map();
+  for (const f of guardias.filas || []) {
+    const k = f.inicio + "|" + f.fin;
+    if (!mapa.has(k)) mapa.set(k, { inicio: f.inicio, fin: f.fin, franja: f.franja, filas: [] });
+    mapa.get(k).filas.push(f);
+  }
+  return [...mapa.values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+const textoFranja = g => (g.franja ? g.franja + (/^\d/.test(g.franja) ? " hora" : "") + " · " : "") + `${g.inicio}–${g.fin}`;
+let firmaGuardias = "", timerGuardias = null;
+// el panel de guardias cambia el espacio libre: volver a repartir eventos y noticias en páginas
+function recolocar() { requestAnimationFrame(() => { pintarEventos(); pintarNoticias(); }); }
+/* tick verde = ha firmado · X roja = no ha firmado · carita según a cuántos grupos va (parte de guardias) */
+function iconoGuardia(e) {
+  const s = el("span", "ic");
+  s.innerHTML = e === "firmado"
+    ? '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2fa36b"/><path d="M6.8 12.6l3.4 3.4 7-7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    : '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e05a5a"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>';
+  return s;
+}
+function caraGuardia(t) {
+  const C = { feliz: ["#3fb37f", '<path d="M7.3 14.2q4.7 5 9.4 0" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'],
+              neutra: ["#f2b134", '<path d="M8 15.5h8" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'],
+              enfadada: ["#e05a5a", '<path d="M7.5 17.3q4.5-4.4 9 0M6.2 7l3.8 1.6M17.8 7L14 8.6" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>'] };
+  const [color, boca] = C[t] || C.neutra, s = el("span", "cara");
+  s.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${color}"/><circle cx="8.6" cy="10" r="1.5" fill="#1b1b1b"/><circle cx="15.4" cy="10" r="1.5" fill="#1b1b1b"/>${boca}</svg>`;
+  return s;
+}
+function pintarGuardias() {
+  const caja = $("guardias");
+  const hoy = claveDia(new Date()), ahora = ahoraHM();
+  const grupos = A.guardias_posicion === "oculta" || guardias.fecha !== hoy ? [] : franjasDeGuardia();
+  let i = grupos.findIndex(g => g.inicio <= ahora && ahora < g.fin), proxima = false;
+  if (i < 0) { i = grupos.findIndex(g => g.inicio > ahora); proxima = true; }
+  if (i < 0 && A.guardias_posicion === "hueco") {      // en su hueco: no se deja vacío
+    if (firmaGuardias !== "vacio") {
+      firmaGuardias = "vacio"; clearInterval(timerGuardias);
+      const et = $("g-etiqueta"); et.innerHTML = ""; et.append(el("b", null, "Guardias"), el("span", null, "No hay guardias ahora"));
+      $("g-pista").innerHTML = ""; $("g-paginas").innerHTML = ""; $("g-despues").hidden = true;
+    }
+    caja.hidden = false; return;
+  }
+  if (i < 0) { if (!caja.hidden) { caja.hidden = true; recolocar(); } firmaGuardias = ""; return; }
+  const g = grupos[i], sig = A.guardias_siguiente ? grupos[i + 1] : null;
+  const firma = JSON.stringify([g, sig, proxima, A.guardias_ausente, A.guardias_tamano, A.guardias_alto, enMovil(), innerWidth, innerHeight]);
+  const estabaOculta = caja.hidden;
+  caja.hidden = false;
+  if (firma === firmaGuardias) return;            // nada ha cambiado: no reiniciar el desplazamiento
+  firmaGuardias = firma;
+  if (estabaOculta) recolocar();
+
+  const et = $("g-etiqueta"); et.innerHTML = "";
+  et.append(el("b", null, proxima ? "Guardias · a continuación" : "Guardias · ahora"), el("span", null, textoFranja(g)));
+  const chip = f => {
+    const c = el("span", "chip" + (f.profesor ? "" : " pendiente") + (!f.profesor && f.alerta ? " alerta" : ""));
+    const b = el("b");
+    if (f.profesor && (f.estado === "firmado" || f.estado === "sin_firmar")) b.appendChild(iconoGuardia(f.estado));
+    b.append(f.profesor || (f.alerta ? "⚠ Sin profesor" : "Por asignar"));
+    if (f.profesor && f.cara) b.appendChild(caraGuardia(f.cara));
+    c.appendChild(b);
+    const extra = [f.lugar, f.grupo, A.guardias_ausente && f.ausente ? "cubre a " + f.ausente : ""].filter(Boolean).join(" · ");
+    if (extra) c.appendChild(el("span", null, extra));
+    return c;
+  };
+  const pista = $("g-pista"), zona = $("g-ahora"), puntos = $("g-paginas");
+  clearInterval(timerGuardias); puntos.innerHTML = "";
+  pista.innerHTML = ""; pista.classList.remove("mover", "pocos", "medio"); zona.classList.add("cabe");
+  const franja = A.guardias_tamano === "franja" && A.guardias_posicion !== "hueco";
+  if (!franja) pista.classList.add(g.filas.length <= 2 ? "pocos" : g.filas.length <= 4 ? "medio" : "normal");
+  if (!franja) {
+    // panel grande: tarjetas; si no caben todas, se reparten en páginas que van rotando
+    const tarjetas = g.filas.map(chip);
+    if (enMovil()) { tarjetas.forEach(t => pista.appendChild(t)); }
+    else requestAnimationFrame(() => {
+      const paginas = [[]];
+      for (const t of tarjetas) {
+        pista.appendChild(t);
+        if (pista.scrollHeight > zona.clientHeight + 2 && paginas[paginas.length - 1].length) {
+          pista.innerHTML = ""; pista.appendChild(t); paginas.push([]);
+        }
+        paginas[paginas.length - 1].push(t);
+      }
+      let actual = 0;
+      const mostrar = () => {
+        pista.innerHTML = "";
+        paginas[actual].forEach((t, k) => { t.style.animationDelay = (k * 50) + "ms"; pista.appendChild(t); });
+        [...puntos.children].forEach((p, k) => p.classList.toggle("on", k === actual));
+      };
+      if (paginas.length > 1) {
+        paginas.forEach(() => puntos.appendChild(document.createElement("i")));
+        timerGuardias = setInterval(() => { actual = (actual + 1) % paginas.length; mostrar(); }, (A.segundos_pagina || 15) * 1000);
+      }
+      mostrar();
+    });
+  } else g.filas.forEach(f => pista.appendChild(chip(f)));
+  requestAnimationFrame(() => {                    // franja: si no cabe en una línea, se desplaza poco a poco
+    if (franja && !enMovil() && pista.scrollWidth > zona.clientWidth + 2) {
+      const ancho = pista.scrollWidth;
+      g.filas.forEach(f => pista.appendChild(chip(f)));
+      pista.style.setProperty("--dur", Math.max(15, ancho / 60) + "s");
+      pista.classList.add("mover"); zona.classList.remove("cabe");
+    }
+  });
+  const desp = $("g-despues");
+  desp.hidden = !sig;
+  if (sig) {
+    desp.innerHTML = "";
+    desp.append("Después · ", el("b", null, textoFranja(sig)), ": " + sig.filas.map(f => (f.profesor || "Por asignar") + (f.lugar ? ` (${f.lugar})` : "")).join(", "));
+  }
+}
+
+/* ---------- el tiempo ---------- */
+// Iconos dibujados aquí mismo (sin depender de emojis ni de webs externas). Códigos WMO de Open-Meteo.
+const SVG_NUBE = (y = 0, color = "var(--nube)") => `<path transform="translate(0 ${y})" d="M19 46h28a10 10 0 0 0 1-20 15 15 0 0 0-29-3 11.5 11.5 0 0 0 0 23z" fill="${color}"/>`;
+const SVG_SOL = (cx = 32, cy = 32, r = 11) => {
+  let rayos = "";
+  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, x1 = cx + Math.cos(a) * (r + 5), y1 = cy + Math.sin(a) * (r + 5), x2 = cx + Math.cos(a) * (r + 10), y2 = cy + Math.sin(a) * (r + 10);
+    rayos += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"/>`; }
+  return `<g stroke="var(--sol)" stroke-width="3.5" stroke-linecap="round">${rayos}</g><circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--sol)"/>`;
+};
+const SVG_LUNA = (cx = 30, cy = 30) => `<path d="M${cx + 10} ${cy - 14}a16 16 0 1 0 10 22 13 13 0 0 1-10-22z" fill="var(--sol)"/>`;
+const SVG_GOTAS = `<g stroke="var(--hoy)" stroke-width="3.5" stroke-linecap="round"><line x1="24" y1="48" x2="21" y2="56"/><line x1="33" y1="48" x2="30" y2="58"/><line x1="42" y1="48" x2="39" y2="56"/></g>`;
+const SVG_COPOS = `<g fill="var(--nube-clara)"><circle cx="23" cy="52" r="3"/><circle cx="33" cy="56" r="3"/><circle cx="43" cy="52" r="3"/></g>`;
+const SVG_RAYO = `<path d="M34 42l-8 12h7l-4 9 11-14h-7l4-7z" fill="var(--sol)"/>`;
+function iconoTiempo(codigo, esDia = true) {
+  const c = Number(codigo);
+  let dentro;
+  if (c === 0) dentro = esDia ? SVG_SOL() : SVG_LUNA(26, 32);
+  else if (c === 1 || c === 2) dentro = (esDia ? SVG_SOL(24, 22, 9) : SVG_LUNA(18, 22)) + SVG_NUBE(4, "var(--nube-clara)");
+  else if (c === 3) dentro = SVG_NUBE(-2, "var(--nube)");
+  else if (c === 45 || c === 48) dentro = `<g stroke="var(--nube)" stroke-width="4" stroke-linecap="round"><line x1="12" y1="26" x2="52" y2="26"/><line x1="8" y1="36" x2="48" y2="36"/><line x1="16" y1="46" x2="56" y2="46"/></g>`;
+  else if (c >= 71 && c <= 77 || c === 85 || c === 86) dentro = SVG_NUBE(-8) + SVG_COPOS;
+  else if (c >= 95) dentro = SVG_NUBE(-8) + SVG_RAYO;
+  else if (c >= 51) dentro = SVG_NUBE(-8) + SVG_GOTAS;
+  else dentro = SVG_NUBE(-2);
+  return `<svg viewBox="0 0 64 64" aria-hidden="true">${dentro}</svg>`;
+}
+let elTiempo = {};
+async function cargarTiempo() {
+  const habia = elTiempo.temp != null;
+  try { elTiempo = await cargar("datos/tiempo.json"); } catch (e) {}
+  pintarTiempo(); pintarFijos();
+  if (!habia && elTiempo.temp != null && faseNoticias === "noticias") pintarNoticias();   // empieza a alternar
+}
+const grados = v => v == null ? "–" : Math.round(v) + "°";
+function pintarTiempo() {
+  const caja = $("tiempo"), t = elTiempo;
+  const m = modoTiempo();
+  const enCabecera = m === "cabecera" || m === "ambos" || (m === "alternar" && ($("sec-noticias").hidden || enMovil()));
+  caja.hidden = !enCabecera || t.temp == null;
+  revisarFase();
+  if (faseNoticias === "tiempo") pintarVistaTiempo();
+  if (caja.hidden) { pintarFuente(); return; }
+  $("t-icono").innerHTML = iconoTiempo(t.cielo, t.es_dia !== false);
+  $("t-temp").textContent = grados(t.temp);
+  $("t-cielo").textContent = t.cielo_texto || "";
+  const minmax = [t.max_hoy != null ? "Máx " + grados(t.max_hoy) : "", t.min_hoy != null ? "Mín " + grados(t.min_hoy) : ""].filter(Boolean).join(" · ");
+  $("t-minmax").textContent = minmax;
+  const extra = [t.humedad != null ? `Humedad ${t.humedad} %` : "",
+                 t.viento_kmh != null ? `Viento ${t.viento_kmh} km/h${t.viento_dir ? " " + t.viento_dir : ""}` : "",
+                 t.lluvia_hoy ? `Lluvia hoy ${String(t.lluvia_hoy).replace(".", ",")} mm` : ""].filter(Boolean).join(" · ");
+  $("t-extra").textContent = extra;
+  pintarFuente();
+  const prev = $("t-prevision"); prev.innerHTML = "";
+  prev.hidden = !A.tiempo_prevision || !(t.prevision || []).length;
+  pintarPrevisionCabecera(prev);
+  requestAnimationFrame(ajustarTiempo);
+}
+function pintarFuente() {
+  const t = elTiempo;
+  const hora = t.observado ? new Date(t.observado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+  $("t-fuente").textContent = t.fuente === "meteoclimatic" && t.estacion
+    ? `Estación ${t.estacion.nombre} · Meteoclimatic · ${hora}`
+    : t.fuente === "aemet" && t.estacion
+    ? `Estación AEMET ${t.estacion.nombre} (${String(t.estacion.km).replace(".", ",")} km) · ${hora}`
+    : `Open-Meteo · ${hora}`;
+}
+function pintarPrevisionCabecera(prev) {
+  const t = elTiempo;
+  for (const d of (t.prevision || []).slice(0, 3)) {
+    const dia = el("div", "t-dia");
+    const nombre = aFecha(d.fecha).toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "");
+    dia.append(el("b", null, nombre));
+    const ico = el("span", "t-mini"); ico.innerHTML = iconoTiempo(d.cielo, true); ico.title = d.cielo_texto || ""; dia.append(ico);
+    dia.append(el("span", "t-mm", `${grados(d.max)} / ${grados(d.min)}`));
+    if (d.prob_lluvia >= 30) dia.append(el("span", "t-prob", d.prob_lluvia + " %"));
+    prev.append(dia);
+  }
+}
+// si no cabe en la cabecera (pantallas pequeñas, sesión abierta…), se quita primero la previsión y luego el detalle
+function ajustarTiempo() {
+  const caja = $("tiempo");
+  if (caja.hidden || enMovil()) { caja.classList.remove("estrecho", "muy-estrecho"); return; }
+  const choca = () => { const t = caja.getBoundingClientRect(), d = document.querySelector(".derecha-cab").getBoundingClientRect(),
+                              c = document.querySelector(".centro").getBoundingClientRect();
+                        return t.right > d.left - 8 || t.left < c.right + 8; };
+  caja.classList.remove("estrecho", "muy-estrecho");
+  if (choca()) caja.classList.add("estrecho");
+  if (choca()) caja.classList.add("muy-estrecho");
+}
+
+/* ---------- el tiempo y la fotovoltaica, alternando con las noticias ---------- */
+// Cuando las noticias terminan una vuelta, el recuadro muestra cada «extra» activo y vuelve a las noticias.
+let faseNoticias = "noticias", timerFase = null, colaExtras = [];
+const modoTiempo = () => A.tiempo_mostrar || "alternar";
+const EXTRAS = {
+  tiempo: { titulo: "El tiempo", vista: "vista-tiempo", seg: () => A.tiempo_segundos || 15,
+            activo: () => ["alternar", "ambos"].includes(modoTiempo()) && elTiempo.temp != null, pintar: () => pintarVistaTiempo() },
+  solar:  { titulo: "Energía solar", vista: "vista-solar", seg: () => A.solar_segundos || 15,
+            activo: () => (A.solar_mostrar || "alternar") === "alternar" && elSolar.activo && elSolar.potencia_kw != null, pintar: () => pintarVistaSolar() },
+};
+const puedeAlternar = () => !$("sec-noticias").hidden && !enMovil();
+function extrasActivos() { return puedeAlternar() ? Object.keys(EXTRAS).filter(k => EXTRAS[k].activo()) : []; }
+function alternarActivo() { return extrasActivos().length > 0; }
+function temporizarRonda(seg) {             // noticias sin rotación (una sola página o noticia): se espera un rato fijo
+  clearTimeout(timerFase);
+  if (faseNoticias === "noticias" && alternarActivo()) timerFase = setTimeout(finRondaNoticias, Math.max(8, seg) * 1000);
+}
+function finRondaNoticias() {               // las noticias han dado una vuelta completa: tocan los extras
+  if (faseNoticias !== "noticias") return false;
+  colaExtras = extrasActivos();
+  if (!colaExtras.length) return false;
+  mostrarFase(colaExtras.shift());
+  return true;
+}
+function revisarFase() {
+  if (faseNoticias !== "noticias" && !(puedeAlternar() && EXTRAS[faseNoticias].activo())) mostrarFase("noticias");
+}
+function mostrarFase(f) {
+  clearTimeout(timerFase);
+  faseNoticias = f;
+  const sec = $("sec-noticias"), extra = EXTRAS[f];
+  sec.classList.toggle("modo-tiempo", !!extra);
+  sec.querySelector(".titulo-sec").firstChild.nodeValue = (extra ? extra.titulo : "Noticias") + " ";
+  for (const [k, e] of Object.entries(EXTRAS)) $(e.vista).hidden = k !== f;
+  if (extra) {
+    clearTimeout(timerCarrusel); clearInterval(paginadores["lista-noticias"]);
+    $("carrusel").querySelectorAll("video, iframe").forEach(x => x.remove());
+    extra.pintar();
+    timerFase = setTimeout(() => {
+      let sig = colaExtras.shift();
+      while (sig && !EXTRAS[sig].activo()) sig = colaExtras.shift();
+      mostrarFase(sig || "noticias");
+    }, extra.seg() * 1000);
+  } else pintarNoticias();
+}
+
+/* ---------- fotovoltaica ---------- */
+let elSolar = {};
+async function cargarSolar() {
+  const habia = !!elSolar.activo;
+  try { elSolar = await cargar("datos/solar.json"); } catch (e) {}
+  revisarFase();
+  if (faseNoticias === "solar") pintarVistaSolar();
+  pintarFijos();
+  if (!habia && elSolar.activo && faseNoticias === "noticias") pintarNoticias();
+}
+const SVG_PANEL = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="46" cy="14" r="8" fill="var(--sol)"/>
+  <g stroke="var(--sol)" stroke-width="3" stroke-linecap="round"><line x1="46" y1="1" x2="46" y2="3"/><line x1="59" y1="14" x2="61" y2="14"/><line x1="55" y1="5" x2="57" y2="3"/><line x1="33" y1="14" x2="31" y2="14"/><line x1="37" y1="5" x2="35" y2="3"/></g>
+  <path d="M10 30h40l6 22H4z" fill="var(--hoy)"/><g stroke="var(--panel)" stroke-width="1.6"><line x1="7" y1="41" x2="53" y2="41"/>
+  <line x1="23" y1="30" x2="20" y2="52"/><line x1="37" y1="30" x2="40" y2="52"/></g><rect x="27" y="52" width="6" height="8" fill="var(--nube)"/></svg>`;
+const kw = v => v == null ? "–" : (v >= 100 ? Math.round(v) : String(Math.round(v * 10) / 10).replace(".", ","));
+function curvaSolar(curva, pico) {
+  // eje de 7:00 a 20:00; la altura, sobre la potencia instalada (o el máximo de hoy)
+  const W = 600, H = 150, x0 = 7 * 60, x1 = 20 * 60;
+  const max = Math.max(pico ? pico * 1000 : 0, ...curva.map(c => c[1]), 1);
+  const pts = curva.map(([h, w]) => { const m = +h.slice(0, 2) * 60 + +h.slice(3, 5);
+    return [((Math.min(Math.max(m, x0), x1) - x0) / (x1 - x0) * W).toFixed(1), (H - w / max * (H - 6)).toFixed(1)]; });
+  let lineas = "";
+  for (const hh of [8, 10, 12, 14, 16, 18]) { const x = ((hh * 60 - x0) / (x1 - x0) * W).toFixed(1); lineas += `<line x1="${x}" y1="0" x2="${x}" y2="${H}"/>`; }
+  const area = pts.length > 1 ? `<path d="M${pts[0][0]} ${H} L${pts.map(p => p.join(" ")).join(" L")} L${pts[pts.length - 1][0]} ${H} Z" fill="var(--sol)" fill-opacity=".28"/>
+    <polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="var(--sol)" stroke-width="2.5" vector-effect="non-scaling-stroke"/>` : "";
+  const ult = pts[pts.length - 1];
+  const punto = ult ? `<line x1="${ult[0]}" y1="${ult[1]}" x2="${ult[0]}" y2="${H}" stroke="var(--sol)" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>` : "";
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><g stroke="var(--borde)" stroke-width="1" vector-effect="non-scaling-stroke">${lineas}</g>${area}${punto}</svg>`;
+}
+function pintarVistaSolar(v = $("vista-solar")) {
+  const s = elSolar; v.innerHTML = "";
+  const ahora = el("div", "vs-ahora");
+  const ico = el("div", "vs-icono"); ico.innerHTML = SVG_PANEL;
+  const txt = el("div");
+  txt.append(el("div", "vs-etq", "Produciendo ahora"), el("div", "vs-kw", `${kw(s.potencia_kw)} kW`));
+  if (s.pico_kwp) {
+    const pct = Math.max(0, Math.min(100, Math.round(s.potencia_kw / s.pico_kwp * 100)));
+    const barra = el("div", "vs-barra"); const r = el("i"); r.style.width = pct + "%"; barra.append(r);
+    txt.append(barra, el("div", "vs-sub", `${pct} % de los ${kw(s.pico_kwp)} kWp instalados`));
+  }
+  ahora.append(ico, txt);
+  const datos = el("div", "vt-datos");
+  if (s.energia_hoy_kwh != null) datos.append(dato("Hoy", `${kw(s.energia_hoy_kwh)} kWh`));
+  if (s.energia_total_mwh != null) datos.append(dato("Desde la instalación", `${kw(s.energia_total_mwh)} MWh`));
+  if (s.consumo_kw != null) {
+    const cubre = s.consumo_kw > 0 ? Math.min(100, Math.round(s.potencia_kw / s.consumo_kw * 100)) : null;
+    datos.append(dato("Consumo del centro", `${kw(s.consumo_kw)} kW`, cubre != null ? `el sol cubre el ${cubre} %` : ""));
+  }
+  if (s.co2_hoy_kg != null) datos.append(dato("CO₂ evitado hoy", `${kw(s.co2_hoy_kg)} kg`, s.co2_total_t != null ? `${kw(s.co2_total_t)} t en total` : ""));
+  const graf = el("div", "vs-curva");
+  graf.innerHTML = curvaSolar(s.curva || [], s.pico_kwp);
+  const ejes = el("div", "vs-ejes");
+  [8, 10, 12, 14, 16, 18].forEach(h => { const e = el("span", null, h + " h"); e.style.left = ((h - 7) / 13 * 100) + "%"; ejes.append(e); });
+  const pie = el("div", "vt-fuente");
+  const hora = s.actualizado ? new Date(s.actualizado).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "";
+  pie.append((s.nombre || "Instalación fotovoltaica") + " · " + hora);
+  if (s.ejemplo) pie.append(el("b", "vs-ejemplo", "DATOS DE EJEMPLO"));
+  v.append(ahora, datos, graf, ejes, pie);
+}
+
+function dato(titulo, valor, extra) {
+  const d = el("div", "vt-dato"); d.append(el("span", null, titulo), el("b", null, valor));
+  if (extra) d.append(el("small", null, extra));
+  return d;
+}
+function pintarVistaTiempo(v = $("vista-tiempo")) {
+  const t = elTiempo; v.innerHTML = "";
+  const ahora = el("div", "vt-ahora");
+  const ico = el("div", "vt-icono"); ico.innerHTML = iconoTiempo(t.cielo, t.es_dia !== false);
+  const txt = el("div", "vt-txt");
+  txt.append(el("div", "vt-temp", grados(t.temp)), el("div", "vt-cielo", t.cielo_texto || ""));
+  const mm = [t.max_hoy != null ? "Máx " + grados(t.max_hoy) : "", t.min_hoy != null ? "Mín " + grados(t.min_hoy) : ""].filter(Boolean).join("  ·  ");
+  if (mm) txt.append(el("div", "vt-minmax", mm));
+  ahora.append(ico, txt);
+  const datos = el("div", "vt-datos");
+  const coma = x => String(x).replace(".", ",");
+  if (t.humedad != null) datos.append(dato("Humedad", `${Math.round(t.humedad)} %`));
+  if (t.viento_kmh != null) datos.append(dato("Viento", `${t.viento_kmh} km/h${t.viento_dir ? " " + t.viento_dir : ""}`, t.racha_kmh ? `rachas de ${t.racha_kmh} km/h` : ""));
+  datos.append(dato("Lluvia hoy", `${coma(t.lluvia_hoy || 0)} mm`));
+  if (t.presion != null) datos.append(dato("Presión", `${Math.round(t.presion)} hPa`));
+  const prev = el("div", "vt-prev");
+  for (const d of (t.prevision || []).slice(0, 3)) {
+    const c = el("div", "vt-dia");
+    c.append(el("b", null, aFecha(d.fecha).toLocaleDateString("es-ES", { weekday: "long" })));
+    const i = el("span", "vt-mini"); i.innerHTML = iconoTiempo(d.cielo, true); c.append(i);
+    c.append(el("span", "vt-mm", `${grados(d.max)} / ${grados(d.min)}`));
+    c.append(el("span", "vt-texto", d.cielo_texto || ""));
+    if (d.prob_lluvia >= 30) c.append(el("span", "vt-prob", `Lluvia ${d.prob_lluvia} %`));
+    prev.append(c);
+  }
+  const fuente = el("div", "vt-fuente", $("t-fuente").textContent);
+  v.append(ahora, datos);
+  if (prev.children.length) v.append(prev);
+  v.append(fuente);
+  // si no cabe todo (recuadro pequeño), se quita primero la previsión y después los datos
+  v.classList.remove("sin-prev", "sin-datos");
+  requestAnimationFrame(() => {
+    if (v.scrollHeight > v.clientHeight + 6) v.classList.add("sin-prev");
+    if (v.scrollHeight > v.clientHeight + 6) v.classList.add("sin-datos");
+  });
+}
+
+/* ---------- detalle (al pulsar una noticia; no en pantallas fijas) ---------- */
+function abrirDetalle(n) {
+  cerrarDetalle();
+  const fondo = el("div", "detalle"); fondo.id = "detalle"; fondo.setAttribute("role", "dialog"); fondo.setAttribute("aria-modal", "true");
+  const caja = el("div", "detalle-caja");
+  const cerrar = el("button", "cerrar", "✕"); cerrar.setAttribute("aria-label", "Cerrar"); cerrar.onclick = cerrarDetalle;
+  caja.appendChild(cerrar);
+  if (n.fecha) caja.appendChild(el("div", "n-fecha", fechaLarga(n.fecha)));
+  caja.appendChild(el("h3", null, n.titulo || ""));
+  const medios = n.medios && n.medios.length ? n.medios : (n.imagen ? [{ tipo: "imagen", url: n.imagen }] : []);
+  const zona = el("div", "detalle-medios");
+  medios.forEach(m => {
+    if (m.tipo === "imagen") { const i = el("img"); i.alt = ""; i.src = m.url; zona.appendChild(i); }
+    if (m.tipo === "video") { const v = el("video"); v.src = m.url; v.controls = true; v.playsInline = true; v.preload = "metadata"; zona.appendChild(v); }
+    if (m.tipo === "youtube") { const w = el("div", "yt"), f = el("iframe"); f.src = ytEmbed(m.id); f.allowFullscreen = true;
+      f.allow = "encrypted-media; picture-in-picture; fullscreen"; f.title = "Vídeo de YouTube"; w.appendChild(f); zona.appendChild(w); }
+  });
+  if (medios.length) caja.appendChild(zona);
+  if (n.resumen) caja.appendChild(el("div", "texto", n.resumen));
+  if (urlSegura(n.enlace)) { const a = el("a", "enlace", "Más información"); a.href = n.enlace; a.target = "_blank"; a.rel = "noopener noreferrer"; caja.appendChild(a); }
+  fondo.appendChild(caja);
+  fondo.addEventListener("click", e => { if (e.target === fondo) cerrarDetalle(); });
+  document.body.appendChild(fondo);
+  cerrar.focus();
+}
+function cerrarDetalle() { const d = $("detalle"); if (d) d.remove(); }
+addEventListener("keydown", e => { if (e.key === "Escape") cerrarDetalle(); });
+
+/* ---------- sesión ---------- */
+async function iniciarSesion() {
+  if (VISTA_PREVIA) { rol = "pantalla"; return; }
+  try {
+    const r = await fetch("/api/yo", { cache: "no-store" });
+    if (r.status === 401) { location.replace("/login" + (PANTALLA ? "?pantalla=" + encodeURIComponent(PANTALLA) : "")); return; }
+    const yo = await r.json();
+    rol = yo.rol;
+    if (yo.rol === "pantalla") { document.body.classList.add("pantalla"); return; }
+    $("sesion-usuario").textContent = yo.usuario;
+    $("sesion-admin").hidden = yo.rol !== "admin";
+    $("sesion").hidden = false;
+    $("sesion-salir").addEventListener("click", async () => {
+      try { await fetch("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); } catch (e) {}
+      location.replace("/login");
+    });
+    pintarNoticias();
+  } catch (e) {}
+}
+
+/* ---------- avisos en tiempo real ---------- */
+function conectarAvisos() {
+  if (!window.EventSource || VISTA_PREVIA) return;
+  const es = new EventSource("sse");
+  let reconexion = false;
+  es.addEventListener("hola", () => { $("aviso").style.display = "none"; if (reconexion) { cargarApariencia(); actualizarDatos(); cargarGuardias(); cargarTiempo(); cargarSolar(); } reconexion = true; });
+  es.addEventListener("eventos", actualizarDatos);
+  es.addEventListener("noticias", actualizarDatos);
+  es.addEventListener("apariencia", () => { cargarApariencia(); cargarGuardias(); });
+  es.addEventListener("guardias", cargarGuardias);
+  es.addEventListener("tiempo", cargarTiempo);
+  es.addEventListener("solar", cargarSolar);
+  es.addEventListener("recargar", () => location.reload());
+  es.onerror = () => { $("aviso").style.display = "block"; };
+}
+
+/* ---------- vista previa desde el panel (cambios sin guardar) ---------- */
+if (VISTA_PREVIA) {
+  addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.tipo === "apariencia") aplicarApariencia(e.data.apariencia);
+    if (e.data.tipo === "diseno") aplicarApariencia({ ...e.data.extra, diseno: e.data.diseno });
+  });
+}
+
+/* ---------- arranque ---------- */
+(async () => {
+  await iniciarSesion();
+  await cargarApariencia();
+  reloj(); setInterval(reloj, 1000);
+  await cargarGuardias();
+  await cargarTiempo();
+  await cargarSolar();
+  await actualizarDatos();
+  setInterval(cargarTiempo, 10 * 60 * 1000);
+  setInterval(pintarGuardias, 20 * 1000);          // cambia sola al pasar de una hora a otra
+  conectarAvisos();
+  setInterval(actualizarDatos, CONFIG.recargaDatosMin * 60 * 1000);
+  if (!VISTA_PREVIA) setTimeout(() => location.reload(), CONFIG.recargaCompletaHoras * 3600 * 1000);
+  if (VISTA_PREVIA && parent !== window) parent.postMessage({ tipo: "lista" }, location.origin);
+})();
+let diaActual = claveDia(new Date());
+setInterval(() => { const d = claveDia(new Date()); if (d !== diaActual) { diaActual = d; pintarEventos(); } }, 60 * 1000);
+let tRes; addEventListener("resize", () => { clearTimeout(tRes); tRes = setTimeout(() => { pintarEventos(); pintarNoticias(); pintarGuardias(); ajustarTiempo(); pintarFijos(); pintarCinta(); }, 300); });
+</script>
+</body>
+</html>

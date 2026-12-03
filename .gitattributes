@@ -1,0 +1,9 @@
+# Finales de línea: los .sh siempre al estilo Linux (si no, fallan en Ubuntu) y los .bat al de Windows
+* text=auto
+*.sh text eol=lf
+*.service text eol=lf
+*.bat text eol=crlf
+*.png binary
+*.ico binary
+*.pdf binary
+*.ttu binary

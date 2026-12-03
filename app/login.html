@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Acceso · TrigoTV</title>
+<link rel="icon" href="/icono.png">
+<style>
+  :root {
+    --fondo: #0f1720; --panel: #17222e; --panel-2: #1e2b39; --borde: #2a3a4b;
+    --texto: #eef3f8; --suave: #9fb0c2; --acento: #f2b134; --error: #e05a5a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    min-height: 100vh; display: grid; place-items: center; padding: 16px;
+    background: var(--fondo); color: var(--texto);
+    font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .caja {
+    width: 100%; max-width: 380px;
+    background: var(--panel); border: 1px solid var(--borde); border-radius: 16px;
+    padding: 32px 28px;
+  }
+  .marca { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+  .logo { width: 72px; height: 72px; display: block; }
+  h1 { font-size: 1.3rem; }
+  .marca p { color: var(--suave); font-size: .9rem; }
+  label { display: block; font-size: .85rem; color: var(--suave); margin: 0 0 6px; }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 12px 14px; margin-bottom: 18px;
+    background: var(--panel-2); color: var(--texto);
+    border: 1px solid var(--borde); border-radius: 10px; font: inherit;
+  }
+  input:focus { outline: 2px solid var(--acento); outline-offset: 1px; border-color: transparent; }
+  .recordar { display: flex; align-items: center; gap: 8px; font-size: .9rem; color: var(--suave); margin-bottom: 22px; cursor: pointer; }
+  .recordar input { width: 18px; height: 18px; accent-color: var(--acento); }
+  button {
+    width: 100%; padding: 13px; border: 0; border-radius: 10px;
+    background: var(--acento); color: var(--sobre-acento, #1a1205); font: inherit; font-weight: 700; cursor: pointer;
+  }
+  button:disabled { opacity: .6; cursor: wait; }
+  .intro { color: var(--suave); font-size: .9rem; margin: -10px 0 20px; }
+  .error {
+    display: none; margin-bottom: 18px; padding: 10px 12px; border-radius: 8px;
+    background: color-mix(in srgb, var(--error) 15%, transparent); color: var(--error); font-size: .9rem;
+  }
+  .error.visible { display: block; }
+</style>
+<script>
+/* Colores del tema guardado (Administración → Apariencia): el inicio de sesión y el panel usan los mismos que las pantallas */
+(function () {
+  const MAPA = { fondo: "--fondo", panel: "--panel", panel2: "--panel-2", borde: "--borde", texto: "--texto", suave: "--suave",
+                 acento: "--acento", festivo: "--error", media: "--ok", hoy: "--info" };
+  const esColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  const luz = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const contraste = (a, b) => { const x = luz(a), y = luz(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  function aplicar(t) {
+    if (!t || !t.colores) return;
+    const r = document.documentElement.style, c = t.colores;
+    for (const [k, v] of Object.entries(MAPA)) if (esColor(c[k])) r.setProperty(v, c[k]);
+    if (esColor(c.acento)) r.setProperty("--sobre-acento", contraste(c.acento, "#1a1205") >= contraste(c.acento, "#ffffff") ? "#1a1205" : "#ffffff");
+    r.colorScheme = t.modo === "claro" ? "light" : "dark";
+  }
+  function guardar(t) { try { localStorage.setItem("trigotv-tema", JSON.stringify(t)); } catch (e) {} }
+  try { aplicar(JSON.parse(localStorage.getItem("trigotv-tema"))); } catch (e) {}   // al instante, sin parpadeo
+  fetch("/datos/tema.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null)
+    .then(t => { if (t) { aplicar(t); guardar(t); } }).catch(() => {});
+  window.temaPanel = t => { aplicar(t); guardar(t); };
+})();
+</script>
+</head>
+<body>
+<main class="caja">
+  <div class="marca">
+    <img class="logo" src="/icono.png" alt="">
+    <div>
+      <h1>TrigoTV</h1>
+      <p>IES Felipe Trigo · Móstoles</p>
+    </div>
+  </div>
+
+  <form id="form" novalidate>
+    <p class="intro">Inicia sesión para continuar</p>
+    <div class="error" id="error" role="alert"></div>
+    <label for="usuario">Usuario</label>
+    <input type="text" id="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus>
+    <label for="clave">Contraseña</label>
+    <input type="password" id="clave" autocomplete="current-password" required>
+    <label class="recordar"><input type="checkbox" id="recordar"> Mantener la sesión iniciada</label>
+    <button type="submit" id="boton">Entrar</button>
+  </form>
+</main>
+
+<script>
+const form = document.getElementById("form"), err = document.getElementById("error"), boton = document.getElementById("boton");
+form.addEventListener("submit", async ev => {
+  ev.preventDefault();
+  err.classList.remove("visible");
+  const usuario = document.getElementById("usuario").value.trim();
+  const clave = document.getElementById("clave").value;
+  if (!usuario || !clave) { err.textContent = "Escribe el usuario y la contraseña."; err.classList.add("visible"); return; }
+  boton.disabled = true; boton.textContent = "Entrando…";
+  try {
+    const r = await fetch("/api/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ usuario, clave, recordar: document.getElementById("recordar").checked })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { const q = new URLSearchParams(location.search), pt = (q.get("pantalla") || "").replace(/[^a-z0-9-]/gi, "");
+                const ir = q.get("ir");
+                location.replace(["/parte", "/huelga", "/admin"].includes(ir) ? ir : pt ? "/?pantalla=" + pt : "/"); return; }
+    err.textContent = d.error || "No se pudo iniciar sesión.";
+  } catch (e) {
+    err.textContent = "No hay conexión con el servidor.";
+  }
+  err.classList.add("visible");
+  document.getElementById("clave").value = "";
+  document.getElementById("clave").focus();
+  boton.disabled = false; boton.textContent = "Entrar";
+});
+</script>
+</body>
+</html>

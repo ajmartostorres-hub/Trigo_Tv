@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Parte de guardias · TrigoTV</title>
+<link rel="icon" href="/icono.png">
+<style>
+  :root {
+    --fondo: #0f1720; --panel: #17222e; --panel-2: #1e2b39; --borde: #2a3a4b;
+    --texto: #eef3f8; --suave: #9fb0c2; --acento: #f2b134; --ok: #6fc2a0; --error: #e05a5a; --info: #3aa0ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { min-height: 100%; }
+  body { background: var(--fondo); color: var(--texto); font: 17px/1.35 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    user-select: none; -webkit-user-select: none; }
+  [hidden] { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 22px; background: var(--panel); border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 3; }
+  header img { width: 46px; height: 46px; }
+  header h1 { font-size: 1.3rem; }
+  header p { color: var(--suave); font-size: .9rem; }
+  .reloj { margin-left: auto; text-align: right; }
+  .reloj b { font-size: 2rem; font-variant-numeric: tabular-nums; display: block; line-height: 1; }
+  .reloj span { color: var(--suave); font-size: .9rem; }
+
+  .franjas { display: flex; gap: 8px; padding: 14px 22px; overflow-x: auto; background: var(--panel); border-bottom: 1px solid var(--borde); position: sticky; top: 75px; z-index: 2; }
+  .franjas button { flex: none; padding: 10px 16px; border-radius: 12px; background: var(--panel-2); border: 2px solid transparent; text-align: center; min-width: 96px; }
+  .franjas button b { display: block; font-size: 1.05rem; }
+  .franjas button small { color: var(--suave); font-size: .8rem; }
+  .franjas button.activa { border-color: var(--acento); }
+  .franjas button.ahora::after { content: "ahora"; display: block; font-size: .7rem; color: var(--acento); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .franjas button .falta { display: inline-block; min-width: 1.4em; padding: 0 .35em; margin-left: .3em; border-radius: 999px; background: var(--error); color: #fff; font-size: .75rem; font-weight: 700; }
+
+  main { padding: 20px 22px 40px; display: grid; grid-template-columns: 1fr 1.25fr; gap: 20px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } .franjas { top: 75px; } }
+  section { background: var(--panel); border: 1px solid var(--borde); border-radius: 16px; padding: 18px; min-width: 0; }
+  h2 { font-size: .95rem; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin-bottom: 14px; display: flex; align-items: center; gap: 10px; }
+  h2 .der { margin-left: auto; text-transform: none; letter-spacing: 0; }
+  .ausentes-dia { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; }
+  .ausentes-dia h2 { margin: 0; }
+  .aus { background: var(--panel-2); border-radius: 999px; padding: 6px 14px; }
+  .aus small { color: var(--suave); }
+
+  .fila { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 12px; background: var(--panel-2); margin-bottom: 10px; min-height: 64px; }
+  .fila .quien { flex: 1; min-width: 0; }
+  .fila .quien b { display: block; font-size: 1.15rem; }
+  .fila .quien small { color: var(--suave); }
+  .estado-ok { color: var(--ok); font-weight: 700; white-space: nowrap; }
+  .boton { padding: 12px 20px; border-radius: 12px; font-weight: 700; background: var(--acento); color: var(--sobre-acento, #1a1205); white-space: nowrap; font-size: 1.05rem; }
+  .boton.sec { background: transparent; color: var(--texto); border: 1.5px solid var(--borde); font-weight: 600; }
+  .boton:active { transform: scale(.97); }
+  .hueco { border-left: 6px solid var(--error); }
+  .hueco.cubierto { border-left-color: var(--ok); }
+  .hueco .grupo { font-size: 1.25rem; font-weight: 700; }
+  .bib { display: block; width: fit-content; margin: 3px 0 0; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 6px;
+    background: #e8defa; color: #4b2a8a; }
+  .reparto { display: block; width: fit-content; margin: 4px 0 0; font-size: .78rem; font-weight: 700; padding: 1px 8px; border-radius: 6px; background: var(--panel); color: var(--suave); }
+  .aviso-reparto { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); color: var(--suave); font-size: .92rem; }
+  .hueco .aula { display: inline-block; background: var(--panel); border-radius: 8px; padding: 2px 10px; margin-left: 6px; font-weight: 700; }
+  .vacio { color: var(--suave); padding: 10px 2px; }
+  .enlace { color: var(--suave); text-decoration: underline; font-size: .9rem; padding: 6px; }
+
+  /* ventana del PIN */
+  .velo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: grid; place-items: center; z-index: 10; padding: 16px; }
+  .modal { background: var(--panel); border: 1px solid var(--borde); border-radius: 20px; padding: 24px; width: min(440px, 100%); }
+  .modal h3 { font-size: 1.3rem; margin-bottom: 4px; }
+  .modal p { color: var(--suave); margin-bottom: 16px; }
+  .lista-prof { display: grid; gap: 8px; max-height: 50vh; overflow: auto; margin-bottom: 14px; }
+  .lista-prof button { text-align: left; padding: 14px 16px; border-radius: 12px; background: var(--panel-2); font-size: 1.1rem; }
+  .lista-prof button small { color: var(--suave); margin-left: 8px; }
+  .lista-prof input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--borde); background: var(--panel-2); color: var(--texto); font: inherit; }
+  .puntos { display: flex; justify-content: center; gap: 14px; margin: 6px 0 18px; }
+  .puntos i { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--suave); }
+  .puntos i.on { background: var(--acento); border-color: var(--acento); }
+  .teclado { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .teclado button { padding: 18px 0; font-size: 1.6rem; font-weight: 600; border-radius: 14px; background: var(--panel-2); }
+  .teclado.letras { grid-template-columns: repeat(6, 1fr); }
+  .teclado.letras button { padding: 12px 0; font-size: 1.25rem; }
+  .teclado .modo { font-size: 1rem; font-weight: 800; letter-spacing: .04em; }
+  .teclado .ok { grid-column: 1 / -1; }
+  .teclado button:active { background: var(--borde); }
+  .teclado .ok { background: var(--acento); color: var(--sobre-acento, #1a1205); font-size: 1.1rem; }
+  .error-pin { color: var(--error); min-height: 1.4em; text-align: center; margin-bottom: 8px; font-weight: 600; }
+  .cerrar { margin-top: 14px; width: 100%; padding: 12px; border-radius: 12px; border: 1.5px solid var(--borde); }
+  .toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: var(--ok); color: #06130d; padding: 14px 24px;
+    border-radius: 14px; font-weight: 700; font-size: 1.1rem; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,.4); }
+  /* tick / X y caritas */
+  .ic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; }
+  .ic svg, .cara svg { width: 100%; height: 100%; display: block; }
+  .cara { display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -.22em; margin-left: .35em; }
+  .fila .quien b { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .2em; }
+  .estado-mal { color: var(--error); font-weight: 600; }
+  .gris { color: var(--suave); white-space: nowrap; }
+  .fila.ausente { opacity: .6; }
+  .leyenda { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--suave); font-size: .85rem; margin-top: 6px; align-items: center; }
+  .leyenda .cara { margin-left: 0; margin-right: .25em; }
+  .lista-prof button.no { opacity: .45; }
+  /* grupos que siguen sin profesor pasados unos minutos de empezar la hora */
+  .hueco.alerta { animation: latido 1.6s ease-in-out infinite; box-shadow: 0 0 0 2px var(--error) inset; }
+  @keyframes latido { 50% { background: color-mix(in srgb, var(--error) 22%, var(--panel-2)); } }
+  .hueco.alerta .grupo::after { content: " · SIN PROFESOR"; color: var(--error); font-size: .8rem; letter-spacing: .04em; }
+  .banda-alerta { grid-column: 1 / -1; background: var(--error); color: #fff; border-radius: 14px; padding: 12px 18px; font-weight: 700;
+    display: flex; gap: 12px; align-items: center; font-size: 1.05rem; }
+  .banda-alerta button { margin-left: auto; background: #fff; color: #9b1c1c; border-radius: 10px; padding: 8px 14px; font-weight: 700; }
+  @media (prefers-reduced-motion: reduce) { .hueco.alerta { animation: none; } }
+  .sin-cuadrante { max-width: 700px; margin: 40px auto; text-align: center; color: var(--suave); }
+</style>
+<script>
+/* Colores del tema guardado (igual que el panel de administración) */
+(function () {
+  const MAPA = { fondo: "--fondo", panel: "--panel", panel2: "--panel-2", borde: "--borde", texto: "--texto", suave: "--suave",
+                 acento: "--acento", festivo: "--error", media: "--ok", hoy: "--info" };
+  const esColor = v => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+  const luz = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255)
+    .map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const contraste = (a, b) => { const x = luz(a), y = luz(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  function aplicar(t) {
+    if (!t || !t.colores) return;
+    const r = document.documentElement.style, c = t.colores;
+    for (const [k, v] of Object.entries(MAPA)) if (esColor(c[k])) r.setProperty(v, c[k]);
+    if (esColor(c.acento)) r.setProperty("--sobre-acento", contraste(c.acento, "#1a1205") >= contraste(c.acento, "#ffffff") ? "#1a1205" : "#ffffff");
+    r.colorScheme = t.modo === "claro" ? "light" : "dark";
+  }
+  try { aplicar(JSON.parse(localStorage.getItem("trigotv-tema"))); } catch (e) {}
+  fetch("/datos/tema.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(t => { if (t) { aplicar(t); try { localStorage.setItem("trigotv-tema", JSON.stringify(t)); } catch (e) {} } }).catch(() => {});
+})();
+</script>
+</head>
+<body>
+<header>
+  <img src="/icono.png" alt="">
+  <div><h1>Parte de guardias</h1><p id="fecha"></p></div>
+  <div class="reloj"><b id="hora">--:--</b><span>Busca tu nombre y firma con tu PIN</span></div>
+</header>
+<nav class="franjas" id="franjas"></nav>
+<div class="sin-cuadrante" id="sin-cuadrante" hidden>
+  <h2>Aún no hay cuadrante de guardias</h2>
+  <p>Jefatura de estudios tiene que cargar el cuadrante semanal en Administración → Parte de guardias.</p>
+</div>
+<main id="principal">
+  <div class="banda-alerta" id="banda-alerta" hidden></div>
+  <section class="ausentes-dia" id="ausentes-dia"></section>
+  <section>
+    <h2>Profesores de guardia <span class="der"><button class="enlace" id="no-estoy">No estoy en la lista</button></span></h2>
+    <div id="guardias"></div>
+    <div class="leyenda" id="leyenda"></div>
+  </section>
+  <section>
+    <h2>Grupos sin su profesor</h2>
+    <div id="huecos"></div>
+  </section>
+</main>
+
+<div class="velo" id="velo" hidden>
+  <div class="modal">
+    <h3 id="m-titulo"></h3>
+    <p id="m-texto"></p>
+    <div id="m-elegir" class="lista-prof"></div>
+    <div id="m-pin">
+      <div class="puntos" id="puntos"></div>
+      <div class="error-pin" id="error-pin"></div>
+      <div class="teclado" id="teclado"></div>
+    </div>
+    <button class="cerrar" id="cerrar">Cancelar</button>
+  </div>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const $ = id => document.getElementById(id);
+function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
+const pad = n => String(n).padStart(2, "0");
+const ahoraHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+let P = null, seleccion = null, elegidaAMano = false;
+/* iconos: tick verde (ha firmado), X roja (no ha firmado) y caritas según cuántas guardias hace */
+const SVG = {
+  firmado: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#2fa36b"/><path d="M6.8 12.6l3.4 3.4 7-7.4" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sin_firmar: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#e05a5a"/><path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  pendiente: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><path d="M12 7v5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".55"/></svg>',
+  ausente: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="2" opacity=".55"/><path d="M7.5 12h9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity=".55"/></svg>',
+};
+const CARA = {
+  feliz: ["#3fb37f", '<path d="M7.3 14.2q4.7 5 9.4 0" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>', "Va a muchas guardias"],
+  neutra: ["#f2b134", '<path d="M8 15.5h8" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>', "Va a pocas guardias (o aún no ha tenido ocasión)"],
+  enfadada: ["#e05a5a", '<path d="M7.5 17.3q4.5-4.4 9 0M6.2 7l3.8 1.6M17.8 7L14 8.6" fill="none" stroke="#1b1b1b" stroke-width="1.8" stroke-linecap="round"/>', "No va a ninguna guardia"],
+};
+function icono(estado) { const s = el("span", "ic"); s.innerHTML = SVG[estado] || SVG.pendiente; s.title = { firmado: "Ha firmado", sin_firmar: "No ha firmado", pendiente: "Aún no se puede firmar", ausente: "Falta a esta hora" }[estado] || ""; return s; }
+function cara(tipo, titulo) {
+  const [color, boca, texto] = CARA[tipo] || CARA.neutra, s = el("span", "cara");
+  s.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${color}"/><circle cx="8.6" cy="10" r="1.5" fill="#1b1b1b"/><circle cx="15.4" cy="10" r="1.5" fill="#1b1b1b"/>${boca}</svg>`;
+  s.title = titulo || texto; return s;
+}
+const conCaras = () => !P.ajustes || P.ajustes.caras_tablet !== false;
+const grupos = n => n === 1 ? "1 grupo" : `${String(n).replace(".", ",")} grupos`;
+
+async function cargar() {
+  try {
+    const r = await fetch("/api/parte?t=" + Date.now(), { cache: "no-store" });
+    if (r.status === 401) { location.replace("/login"); return; }
+    P = await r.json();
+  } catch (e) { return; }
+  pintar();
+}
+function franjaActual() {
+  const h = ahoraHM(), fr = P.franjas;
+  return (fr.find(f => f.inicio <= h && h < f.fin) || fr.find(f => f.inicio > h) || fr[fr.length - 1] || {}).nombre;
+}
+function pintar() {
+  const hayAlgo = P.franjas.some(f => f.guardias.length || f.huecos.length);
+  $("sin-cuadrante").hidden = hayAlgo || P.hay_cuadrante; $("principal").hidden = !hayAlgo && !P.hay_cuadrante;
+  const d = new Date(P.fecha + "T12:00");
+  $("fecha").textContent = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" });
+  const actual = franjaActual();
+  if (!elegidaAMano || !P.franjas.some(f => f.nombre === seleccion)) seleccion = actual;
+  // franjas
+  const nav = $("franjas"); nav.innerHTML = "";
+  for (const f of P.franjas) {
+    const b = el("button", (f.nombre === seleccion ? "activa " : "") + (f.nombre === actual ? "ahora" : ""));
+    const t = el("b", null, f.nombre);
+    const falta = f.huecos.filter(h => !h.cubre).length;
+    if (falta) t.append(el("span", "falta", falta));
+    b.append(t, el("small", null, `${f.inicio}–${f.fin}`));
+    b.addEventListener("click", () => { seleccion = f.nombre; elegidaAMano = f.nombre !== actual; pintar(); });
+    nav.append(b);
+  }
+  // ausentes del día
+  const a = $("ausentes-dia"); a.innerHTML = ""; a.hidden = !P.ausentes.length;
+  a.append(el("h2", null, "Faltan hoy"));
+  P.ausentes.forEach(x => { const s = el("span", "aus", x.nombre);
+    const det = [x.franjas && x.franjas.length ? x.franjas.join(", ") : "", x.nota].filter(Boolean).join(" · ");
+    if (det) s.append(el("small", null, " · " + det)); a.append(s); });
+  const f = P.franjas.find(x => x.nombre === seleccion);
+  if (!f) return;
+  // guardias
+  const g = $("guardias"); g.innerHTML = "";
+  if (!f.guardias.length) g.append(el("p", "vacio", "No hay profesores de guardia en esta franja."));
+  for (const p of f.guardias) {
+    const fila = el("div", "fila" + (p.estado === "ausente" ? " ausente" : "")), q = el("div", "quien");
+    const nombre = el("b", null, p.nombre);
+    const c = p.cuenta || {};
+    if (conCaras() && p.estado !== "ausente") nombre.append(cara(p.cara, `Este curso ha ido a ${grupos(c.cubiertos || 0)}; le tocaban unos ${grupos(c.esperado || 0)}`));
+    q.append(nombre);
+    if (p.lugar) q.append(el("span", "bib", "📚 " + p.lugar));
+    const va = f.huecos.find(h => h.cubre === p.codigo);
+    if (va) q.append(el("small", null, `Con ${va.grupo || "un grupo"}${va.aula ? " · " + va.aula : ""}`));
+    else if (p.estado === "ausente") q.append(el("small", null, "Falta a esta hora"));
+    else if (conCaras()) q.append(el("small", null, `Este curso: ${grupos(c.cubiertos || 0)} ${(c.cubiertos || 0) === 1 ? "atendido" : "atendidos"}`));
+    fila.append(icono(p.estado), q);
+    if (p.estado === "firmado") fila.append(el("span", "estado-ok", "Firmado " + p.firma + (p.jefatura ? " (jefatura)" : "")));
+    else if (p.estado === "ausente") fila.append(el("span", "gris", "Ausente"));
+    else if (f.ventana === "antes") fila.append(el("span", "gris", "Desde " + f.abre));
+    else if (f.ventana === "cerrada") fila.append(el("span", "estado-mal", "Sin firmar"));
+    else { const b = el("button", "boton", "Firmar"); b.addEventListener("click", () => pedirPin(p, `Firma de guardia · ${f.nombre}`, pin => enviar("/api/parte/firmar", { franja: f.nombre, codigo: p.codigo, pin }, "Firmado ✓"))); fila.append(b); }
+    g.append(fila);
+  }
+  const ley = $("leyenda"); ley.innerHTML = "";
+  if (f.guardias.length) {
+    const item = (nodo, t) => { const s = el("span"); s.append(nodo, t); return s; };
+    const ic = e => { const s = icono(e); s.style.width = s.style.height = "18px"; s.style.display = "inline-grid"; s.style.verticalAlign = "-4px"; s.style.marginRight = "4px"; return s; };
+    ley.append(item(ic("firmado"), "ha firmado"), item(ic("sin_firmar"), "no ha firmado"));
+    if (conCaras()) ley.append(item(cara("feliz"), "va a muchas guardias"), item(cara("neutra"), "a pocas"), item(cara("enfadada"), "a ninguna"));
+  }
+  // grupos sin profesor
+  const hu = $("huecos"); hu.innerHTML = "";
+  if (P.ajustes && P.ajustes.reparto_auto) hu.append(el("p", "aviso-reparto", "⚖️ Reparto automático: firma antes de que empiece la hora. Al empezar, los grupos sin profesor se reparten entre quienes han firmado, empezando por quien va más por debajo de su cuota. Si no puedes ir, pulsa «Dejar» y pasa al siguiente."));
+  if (!f.huecos.length) hu.append(el("p", "vacio", "No hay grupos sin profesor en esta franja."));
+  for (const h of f.huecos) {
+    const fila = el("div", "fila hueco" + (h.cubre ? " cubierto" : "") + (h.alerta ? " alerta" : "")), q = el("div", "quien");
+    const linea = el("div"); linea.append(el("span", "grupo", h.grupo || "Grupo sin indicar"));
+    if (h.aula) linea.append(el("span", "aula", h.aula));
+    q.append(linea, el("small", null, "Falta " + h.ausente_nombre + (h.tarea ? " · " + h.tarea : "")));
+    fila.append(q);
+    if (h.cubre) {
+      const s = el("div"); s.append(el("span", "estado-ok", "✓ " + h.cubre_nombre + " · " + h.hora));
+      if (h.auto) s.append(el("span", "reparto", "⚖️ reparto automático"));
+      const dejar = el("button", "enlace", "Dejar"); dejar.addEventListener("click", () =>
+        pedirPin({ codigo: h.cubre, nombre: h.cubre_nombre }, "Dejar el grupo " + (h.grupo || ""), pin => enviar("/api/parte/soltar", { hueco: h.id, codigo: h.cubre, pin }, "Hecho")));
+      s.append(dejar); fila.append(s);
+    } else if (f.ventana === "antes") {
+      fila.append(el("span", "gris", "Desde las " + f.abre));
+    } else if (f.ventana === "cerrada") {
+      fila.append(el("span", "estado-mal", "Sin cubrir"));
+    } else {
+      const b = el("button", "boton", "Voy yo");
+      b.addEventListener("click", () => elegirFirmado(f, h));
+      fila.append(b);
+    }
+    hu.append(fila);
+  }
+  pintarAlerta();
+}
+/* aviso arriba (de cualquier hora) + pitido la primera vez que un grupo se queda sin profesor */
+let alertasOidas = new Set(), audio = null;
+function pintarAlerta() {
+  const pend = [];
+  P.franjas.forEach(f => f.huecos.forEach(h => { if (h.alerta) pend.push([f, h]); }));
+  const b = $("banda-alerta"); b.innerHTML = ""; b.hidden = !pend.length;
+  if (!pend.length) return;
+  const [f] = pend[0];
+  b.append(el("span", null, "⚠"), el("span", null, `${pend.length === 1 ? "Un grupo sigue" : pend.length + " grupos siguen"} sin profesor en ${f.nombre}: ` +
+    pend.map(([, h]) => (h.grupo || "grupo") + (h.aula ? " (" + h.aula + ")" : "")).join(", ")));
+  if (seleccion !== f.nombre) { const ir = el("button", null, "Ver"); ir.addEventListener("click", () => { seleccion = f.nombre; elegidaAMano = f.nombre !== franjaActual(); pintar(); }); b.append(ir); }
+  const nuevas = pend.filter(([, h]) => !alertasOidas.has(h.id));
+  nuevas.forEach(([, h]) => alertasOidas.add(h.id));
+  if (nuevas.length && P.ajustes && P.ajustes.sonido_tablet !== false) pitar();
+}
+function pitar() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    [0, .35].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
+      g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, audio.currentTime + t + .02);
+      g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .25); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .3); });
+  } catch (e) {}
+}
+addEventListener("pointerdown", () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} }, { once: true });
+/* «Voy yo»: solo pueden elegirse los profesores que ya han firmado esta hora y no están ya con otro grupo */
+function elegirFirmado(f, h) {
+  const titulo = "¿Quién va a " + (h.grupo || "este grupo") + (h.aula ? " (" + h.aula + ")" : "") + "?";
+  const ocupados = new Set(f.huecos.filter(x => x.cubre).map(x => x.cubre));
+  const firmados = f.guardias.filter(p => p.estado === "firmado" && !ocupados.has(p.codigo));
+  abrirModal(titulo, firmados.length ? "Solo aparecen los profesores que ya han firmado su guardia de esta hora." :
+    "Todavía no hay nadie libre que haya firmado esta hora. Primero firma tu guardia (botón «Firmar» junto a tu nombre, o «No estoy en la lista» si sustituyes a alguien) y después pulsa «Voy yo».");
+  $("m-pin").hidden = true;
+  const c = $("m-elegir"); c.innerHTML = ""; c.hidden = false;
+  for (const p of firmados) {
+    const b = el("button"); b.append(p.nombre);
+    if (conCaras()) b.append(cara(p.cara));
+    b.addEventListener("click", () => pedirPin(p, "Vas a " + (h.grupo || "este grupo"), pin => enviar("/api/parte/acudir", { hueco: h.id, codigo: p.codigo, pin }, "Grupo adjudicado ✓")));
+    c.append(b);
+  }
+  for (const p of f.guardias.filter(p => p.estado !== "firmado" && p.estado !== "ausente")) {
+    const b = el("button", "no"); b.disabled = true; b.append(p.nombre, el("small", null, "sin firmar"));
+    c.append(b);
+  }
+  for (const p of f.guardias.filter(p => ocupados.has(p.codigo))) {
+    const x = f.huecos.find(y => y.cubre === p.codigo);
+    const b = el("button", "no"); b.disabled = true; b.append(p.nombre, el("small", null, "ya está con " + (x.grupo || "otro grupo")));
+    c.append(b);
+  }
+}
+$("no-estoy").addEventListener("click", () => {
+  const f = P.franjas.find(x => x.nombre === seleccion);
+  if (f.ventana === "antes") return avisar("La " + f.nombre + " se firma desde las " + f.abre, true);
+  if (f.ventana === "cerrada") return avisar("La " + f.nombre + " ya ha terminado: si se te olvidó firmar, díselo a jefatura", true);
+  elegirProfesor({ guardias: [] }, `Firmar la guardia de ${f.nombre} (sustitución)`,
+    p => pedirPin(p, `Firma de guardia · ${f.nombre}`, pin => enviar("/api/parte/firmar", { franja: f.nombre, codigo: p.codigo, pin }, "Firmado ✓")), true);
+});
+
+/* ---- ventana: elegir profesor y PIN ---- */
+let alPin = null, pin = "", timerModal = null;
+function abrirModal(titulo, texto) {
+  $("m-titulo").textContent = titulo; $("m-texto").textContent = texto || "";
+  $("velo").hidden = false; reiniciarTimerModal();
+}
+function cerrarModal() { $("velo").hidden = true; pin = ""; alPin = null; clearTimeout(timerModal); }
+function reiniciarTimerModal() { clearTimeout(timerModal); timerModal = setTimeout(cerrarModal, 40000); }
+$("cerrar").addEventListener("click", cerrarModal);
+$("velo").addEventListener("click", e => { if (e.target === $("velo")) cerrarModal(); });
+
+const norm = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function elegirProfesor(f, titulo, siguiente, todos = false) {
+  abrirModal(titulo, "Toca tu nombre o búscalo escribiendo tu nombre o apellido.");
+  $("m-pin").hidden = true;
+  const c = $("m-elegir"); c.innerHTML = ""; c.hidden = false;
+  const boton = p => { const b = el("button"); b.append(p.nombre); b.addEventListener("click", () => siguiente(p)); return b; };
+  const buscador = el("input"); buscador.placeholder = "🔍 Buscar por nombre o apellido";
+  buscador.autocomplete = "off"; buscador.spellcheck = false;
+  const caja = el("div"); caja.style.display = "grid"; caja.style.gap = "8px";
+  const pintarLista = () => {
+    reiniciarTimerModal();
+    const t = norm(buscador.value.trim());
+    caja.innerHTML = "";
+    let lista;
+    if (!t) lista = !todos && f.guardias.length ? f.guardias : P.profesores;      // sin buscar: primero los de guardia
+    else lista = P.profesores.filter(p => norm(p.nombre).split(/\s+/).some(w => w.startsWith(t)) || norm(p.nombre).includes(t) || norm(p.codigo).startsWith(t));
+    lista.slice(0, 40).forEach(p => caja.append(boton(p)));
+    if (!lista.length) caja.append(el("p", "vacio", "No hay ningún profesor con ese nombre."));
+    if (!t && !todos && f.guardias.length) caja.append(el("p", "vacio", "¿No estás? Escribe tu nombre arriba."));
+  };
+  buscador.addEventListener("input", pintarLista);
+  buscador.addEventListener("keydown", e => { if (e.key === "Enter") { const b = caja.querySelector("button"); if (b) b.click(); } });
+  c.append(buscador, caja); pintarLista();
+  if (todos) setTimeout(() => buscador.focus(), 50);
+}
+function pedirPin(p, titulo, enviarPin) {
+  abrirModal(titulo, `${p.nombre}: escribe tu PIN`);
+  $("m-elegir").hidden = true; $("m-pin").hidden = false; $("error-pin").textContent = "";
+  pin = ""; alPin = enviarPin; pintarPuntos(); if (tecladoParte) tecladoParte.numeros();
+}
+function pintarPuntos() {
+  const c = $("puntos"); c.innerHTML = "";
+  for (let i = 0; i < Math.max(4, pin.length); i++) c.append(el("i", i < pin.length ? "on" : ""));
+}
+
+/* teclado del PIN: cifras y, con «ABC», letras (hay PIN con letras, como 017A) */
+const PIN_MAX = 8;
+const TECLAS = { num: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "ABC", "0", "⌫"],
+                 abc: "ABCDEFGHIJKLMNÑOPQRSTUVWXYZ".replace("Ñ", "").split("").concat(["123", "⌫"]) };
+function montarTeclado(caja, okTexto, alTecla) {
+  let modo = "num";
+  const pintar = () => {
+    caja.innerHTML = ""; caja.classList.toggle("letras", modo === "abc");
+    TECLAS[modo].forEach(k => {
+      const b = el("button", k === "ABC" || k === "123" ? "modo" : "", k); b.type = "button";
+      if (k === "ABC") b.title = "Letras"; if (k === "123") b.title = "Cifras";
+      b.addEventListener("click", () => { if (k === "ABC" || k === "123") { modo = k === "ABC" ? "abc" : "num"; pintar(); return; } alTecla(k); });
+      caja.append(b);
+    });
+    const ok = el("button", "ok", okTexto); ok.type = "button"; ok.addEventListener("click", () => alTecla("OK")); caja.append(ok);
+  };
+  pintar();
+  return { numeros: () => { modo = "num"; pintar(); } };
+}
+let tecladoParte = null;
+(function teclado() {
+  tecladoParte = montarTeclado($("teclado"), "OK", k => {
+    reiniciarTimerModal();
+    if (k === "⌫") pin = pin.slice(0, -1);
+    else if (k === "OK") { if (pin.length >= 4 && alPin) alPin(pin); return; }
+    else if (pin.length < PIN_MAX) pin += k;
+    $("error-pin").textContent = ""; pintarPuntos();
+  });
+  addEventListener("keydown", e => {
+    if ($("velo").hidden || $("m-pin").hidden) return;
+    if (/^[0-9a-zA-Z]$/.test(e.key) && pin.length < PIN_MAX) pin += e.key.toUpperCase();
+    else if (e.key === "Backspace") pin = pin.slice(0, -1);
+    else if (e.key === "Enter" && pin.length >= 4 && alPin) return alPin(pin);
+    else if (e.key === "Escape") return cerrarModal();
+    pintarPuntos();
+  });
+})();
+async function enviar(url, datos, ok) {
+  try {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(datos) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { $("error-pin").textContent = d.error || "Error " + r.status; pin = ""; pintarPuntos(); return; }
+    cerrarModal(); avisar(d.aviso || ok); cargar();
+  } catch (e) { $("error-pin").textContent = "Sin conexión con el servidor"; }
+}
+let timerToast;
+function avisar(t, mal) { const e = $("toast"); e.textContent = t; e.hidden = false; e.style.background = mal ? "var(--error)" : ""; e.style.color = mal ? "#fff" : "";
+  clearTimeout(timerToast); timerToast = setTimeout(() => e.hidden = true, mal ? 4500 : 2500); }
+
+/* ---- reloj y actualización ---- */
+function reloj() { $("hora").textContent = ahoraHM(); }
+reloj(); setInterval(reloj, 1000);
+setInterval(() => { if (P && !elegidaAMano) pintar(); }, 30000);        // pasa sola a la franja siguiente
+setInterval(cargar, 30000);                                              // firmas que se abren y cierran con la hora
+if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("parte", cargar); es.addEventListener("hola", cargar); }
+setInterval(() => { const h = new Date().getHours(); if (h === 3) location.reload(); }, 3600000);   // un día nuevo
+cargar();
+</script>
+</body>
+</html>
