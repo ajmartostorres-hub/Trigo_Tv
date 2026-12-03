@@ -25,6 +25,7 @@ Para usar TrigoTV **solo necesitas `TrigoTV.bat`** (Windows) **o `TrigoTV.sh`** 
 ## 🛠 `herramientas\`
 | Archivo | Para qué |
 |---|---|
+| `publicar.bat` / `.sh` | **Todo de una vez:** crea la actualización, sube el código a GitHub y publica el `.ttu` en Releases |
 | `crear_actualizacion.bat` / `.sh` | Crear una actualización: cada una en su carpeta nueva dentro de `actualizaciones\` |
 | `compilar_windows.bat` | Crear el `.exe` y el instalador (salen en `dist\`) |
 | `instalar_dependencias.bat` / `.sh` | Volver a instalar Python y las librerías (lo hace solo `TrigoTV.bat`/`.sh` la primera vez) |

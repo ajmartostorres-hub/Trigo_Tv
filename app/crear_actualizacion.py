@@ -91,12 +91,61 @@ def _anterior(base: Path):
     return None, None
 
 
+# lo que nunca puede subirse a GitHub (por si alguien quita algo del .gitignore)
+PROHIBIDO = ("datos_centro/", ".venv/", "dist/", "actualizaciones/", "_programa_antiguo/", "usuarios.json", "sesiones.json",
+             "profesores.json", "pin_clave.bin", ".credenciales_raices", "credenciales.env", "avisos_claves.json",
+             "PRIMER_ACCESO.txt", ".ttu", ".ttv", "horario_penalara.pdf", "clave_privada")
+
+
+def _git(*args, capturar=False):
+    import subprocess
+    return subprocess.run(["git", *args], cwd=_carpeta_raiz(), text=True, encoding="utf-8", errors="replace",
+                          capture_output=capturar)
+
+
+def repo_de_git() -> str:
+    """«usuario/repositorio» del remoto origin (https://github.com/usuario/repo.git o git@github.com:usuario/repo)."""
+    r = _git("remote", "get-url", "origin", capturar=True)
+    m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", (r.stdout or "").strip())
+    return m.group(1) if m else ""
+
+
+def subir_codigo(mensaje) -> bool:
+    """git add + commit + push del programa, comprobando antes que no se cuela nada privado."""
+    if not shutil.which("git"):
+        print("\n*** No encuentro Git: no se ha subido el código a GitHub (instálalo con  winget install Git.Git).")
+        return False
+    r = _git("status", "--porcelain", "--untracked-files=all", capturar=True)
+    if r.returncode:
+        print("\n*** Esta carpeta no es un repositorio de Git: no se ha subido el código.")
+        return False
+    cambios = [l[3:].strip().strip('"') for l in r.stdout.splitlines() if l.strip()]
+    malos = [c for c in cambios if any(x.lower() in c.lower() for x in PROHIBIDO)]
+    if malos:
+        print("\n*** NO SE SUBE NADA A GITHUB: hay archivos privados que se colarían:\n    " + "\n    ".join(malos[:15]) +
+              "\n    Revisa el .gitignore (o quítalos de la carpeta) y vuelve a intentarlo.")
+        return False
+    if cambios:
+        print(f"\nSubiendo el código a GitHub ({len(cambios)} archivos cambiados)…")
+        _git("add", "-A")
+        _git("commit", "-q", "-m", mensaje)
+    else:
+        print("\nEl código ya estaba igual en Git.")
+    p = _git("push", "-q")
+    if p.returncode:
+        print("*** No se pudo subir el código (git push). Mira el mensaje de arriba.")
+        return False
+    print("Código subido a GitHub.")
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description="Crea un paquete de actualización de TrigoTV (.ttu)")
     ap.add_argument("--notas", default="", help="qué cambia (sale en el panel antes de instalar)")
     ap.add_argument("--version", default="", help="versión a mano (por defecto: año.mes.día.hhmm de ahora)")
     ap.add_argument("--sin-cambios", action="store_true", help="crearla aunque no cambie nada respecto a la anterior")
     ap.add_argument("--no-abrir", action="store_true", help="no abrir la carpeta al terminar (Windows)")
+    ap.add_argument("--git", action="store_true", help="además, subir el código a GitHub (git add, commit y push)")
     ap.add_argument("--github", default="", metavar="USUARIO/REPO",
                     help="además, publicarlo como «Release» en ese repositorio de GitHub (necesita el programa gh)")
     a = ap.parse_args()
@@ -105,6 +154,10 @@ def main():
     except ImportError:
         sys.exit("Falta la librería cryptography: ejecuta  pip install cryptography")
 
+    if a.github == "auto":
+        a.github = repo_de_git()
+        if not a.github:
+            print("*** No sé cuál es tu repositorio de GitHub (git remote origin): la versión no se publicará en Releases.")
     version = a.version or datetime.now().strftime("%Y.%m.%d.%H%M")
     if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,4})?", version):
         sys.exit("Versión no válida (tiene que ser como 2026.11.27 o 2026.11.27.1805)")
@@ -125,8 +178,14 @@ def main():
     cambiados = sorted(n for n in ahora_h if n in antes_h and ahora_h[n] != antes_h[n])
     quitados = sorted(n for n in antes_h if n not in ahora_h)
     if man_ant and not (nuevos or cambiados or quitados) and not a.sin_cambios:
+        if a.git:                                       # sin cambios en el programa: se sube solo el resto (manual…)
+            print(f"El programa no ha cambiado desde la última actualización ({nombre_ant}): no se crea ninguna nueva.")
+            sys.exit(0 if subir_codigo(a.notas or "Cambios en la documentación") else 1)
         sys.exit(f"No ha cambiado nada desde la última actualización ({nombre_ant}). No se crea ninguna nueva.\n"
                  "(Si de verdad quieres repetirla, añade --sin-cambios.)")
+    if man_ant and not a.version and str(man_ant.get("version", "")) >= version:
+        sys.exit(f"La última actualización ya es la versión {man_ant.get('version')}: espera un minuto y vuelve a intentarlo "
+                 "(cada versión tiene que ser más nueva que la anterior).")
     carpeta = base / _nombre_carpeta(version, a.notas)
     if carpeta.exists():
         sys.exit(f"Ya existe la carpeta {carpeta}. Espera un minuto (la versión lleva la hora) o pon otra --version.")
@@ -177,6 +236,8 @@ def main():
         print(f"  Cambian {len(nuevos) + len(cambiados)} archivos respecto a {nombre_ant}" +
               (f" ({', '.join((nuevos + cambiados)[:8])}{'…' if len(nuevos + cambiados) > 8 else ''})" if nuevos or cambiados else ""))
     print(f"Versión {version} · firma {huella(pub)}")
+    if a.git:                                           # primero el código (con la versión nueva) y luego la versión
+        subir_codigo(f"{a.notas or 'Actualización'} (versión {version})")
     if a.github:
         import subprocess
         gh = shutil.which("gh")
