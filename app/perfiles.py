@@ -1,11 +1,15 @@
 """
 Perfiles de pantalla: cada ordenador con su televisor muestra una cosa distinta.
 
-- tipo «parte»   → la pantalla de jefatura: el parte de guardias del día a pantalla completa.
+- tipo «parte»   → la pantalla de jefatura: el parte de guardias del día a pantalla completa. Se personaliza con
+  «vista_parte»: título, cabecera, dónde va «Faltan hoy», el resto del día, tamaño de letra, avisos y una cinta.
 - tipo «pantalla» → el tablón normal, eligiendo qué se ve: guardias, eventos, noticias, tiempo, fotovoltaica.
   Puede llevar un «diseño por huecos»: se elige una plantilla (2 columnas, 1 grande + lateral, 2×2…) y qué va
   en cada hueco, cómo es la cabecera, la franja de guardias y una cinta de titulares abajo. Sin diseño, se ve
   como siempre (eventos y noticias en dos columnas).
+- «sonido»: lo que suena cuando un grupo sigue sin profesor pasados los minutos de aviso (pitido, voz que dice el
+  grupo, y modo «extreme» que dice el nombre de quien ha firmado la guardia y no ha ido). Solo en pantallas que ya
+  muestran el parte o las guardias: la del hall nunca dice nombres.
 
 Cómo sabe el servidor qué perfil es cada ordenador:
 - Si la IP del ordenador está en la lista «ips» de un perfil, ESE es su perfil siempre (aunque en la dirección
@@ -22,7 +26,7 @@ from pathlib import Path
 TIPOS = ("pantalla", "parte")
 RE_ID = re.compile(r"^[a-z0-9-]{1,24}$")
 DEFECTO = [
-    {"id": "jefatura", "nombre": "Jefatura", "tipo": "parte", "ips": []},
+    {"id": "jefatura", "nombre": "Jefatura", "tipo": "parte", "ips": [], "sonido": {"pitido": True, "voz": True}},
     {"id": "hall", "nombre": "Hall", "tipo": "pantalla", "ips": [],
      "guardias": False, "ausentes": False, "eventos": True, "noticias": True, "tiempo": "alternar", "solar": "alternar"},
     {"id": "sala", "nombre": "Sala de profesores", "tipo": "pantalla", "ips": [],
@@ -51,6 +55,54 @@ DISENO_DEFECTO = {
     "huecos": [{"contenido": "noticias", "estilo": "carrusel", "alternar": []},
                {"contenido": "tiempo"}, {"contenido": "eventos", "estilo": "lista"}],
 }
+
+
+# ---------------------------------------------------------------- sonido de guardias
+REPETIR = (0, 2, 3, 5, 10)                    # minutos entre avisos mientras el grupo siga solo (0 = una vez)
+SONIDO_DEFECTO = {"pitido": False, "voz": False, "extreme": False, "repetir": 3}
+
+
+def limpiar_sonido(s, defecto=None) -> dict:
+    """pitido: dos tonos · voz: «2º ESO B, aula 12, sigue sin profesor» · extreme: además, el nombre de quien ha
+    firmado la guardia de esa hora y no está con ningún grupo."""
+    base = dict(defecto or SONIDO_DEFECTO)
+    s = s if isinstance(s, dict) else {}
+    out = {k: bool(s.get(k, base[k])) for k in ("pitido", "voz", "extreme")}
+    try:
+        r = int(s.get("repetir", base["repetir"]))
+    except (TypeError, ValueError):
+        r = base["repetir"]
+    out["repetir"] = r if r in REPETIR else 3
+    return out
+
+
+def suena(perfil) -> bool:
+    """Solo pueden sonar (y decir nombres) las pantallas que ya muestran el parte o las guardias."""
+    return bool(perfil) and (perfil["tipo"] == "parte" or bool(perfil.get("guardias")))
+
+
+# ---------------------------------------------------------------- pantalla de jefatura (tipo «parte»)
+VISTA_PARTE_DEFECTO = {"titulo": "Jefatura · Parte de guardias", "cabecera": "completa", "faltan": "izquierda",
+                       "orden": "guardias-grupos", "resto_dia": True, "tamano": "normal", "banda_alerta": True,
+                       "huelga": True, "cinta": "", "cinta_velocidad": "normal"}
+FALTAN = ("izquierda", "derecha", "oculto")
+ORDENES = ("guardias-grupos", "grupos-guardias")
+TAMANOS = ("normal", "grande", "muy-grande")
+
+
+def limpiar_vista_parte(v) -> dict:
+    v = v if isinstance(v, dict) else {}
+    d = VISTA_PARTE_DEFECTO
+    return {"titulo": _texto(v.get("titulo"), 60) or d["titulo"],
+            "cabecera": v.get("cabecera") if v.get("cabecera") in CABECERAS else d["cabecera"],
+            "faltan": v.get("faltan") if v.get("faltan") in FALTAN else d["faltan"],
+            "orden": v.get("orden") if v.get("orden") in ORDENES else d["orden"],
+            "resto_dia": bool(v.get("resto_dia", d["resto_dia"])),
+            "tamano": v.get("tamano") if v.get("tamano") in TAMANOS else d["tamano"],
+            "banda_alerta": bool(v.get("banda_alerta", d["banda_alerta"])),
+            "huelga": bool(v.get("huelga", d["huelga"])),
+            "cinta": _texto(v.get("cinta"), 300),
+            "cinta_velocidad": v.get("cinta_velocidad") if v.get("cinta_velocidad") in VELOCIDADES else d["cinta_velocidad"]}
 
 
 def _texto(v, n):
@@ -154,6 +206,10 @@ def _limpiar(p: dict) -> dict:
                 out[k] = bool(val)
         if not out.get("diseno") and not (out["eventos"] or out["noticias"]):
             raise ValueError(f"La pantalla «{nombre}» tiene que mostrar al menos eventos o noticias")
+    else:
+        out["vista_parte"] = limpiar_vista_parte(p.get("vista_parte"))
+    if suena(out):
+        out["sonido"] = limpiar_sonido(p.get("sonido"))
     return out
 
 
@@ -183,6 +239,17 @@ class Perfiles:
             tmp.write_text(json.dumps(nueva, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(self.ruta)
         return nueva
+
+    def cambiar_sonidos(self, sonidos: dict):
+        """Solo el sonido de cada pantalla (desde «Sonido de guardias»), sin tocar lo demás."""
+        if not isinstance(sonidos, dict):
+            raise ValueError("Datos de sonido no válidos")
+        nueva = []
+        for p in self.lista:
+            if p["id"] in sonidos and suena(p):
+                p = {**p, "sonido": limpiar_sonido(sonidos[p["id"]])}
+            nueva.append(p)
+        return self.guardar(nueva)
 
     def obtener(self, pid):
         return next((p for p in self.lista if p["id"] == pid), None)
@@ -224,6 +291,13 @@ class Perfiles:
     def apariencia(perfil, base: dict) -> dict:
         """La apariencia general con lo que cambia este perfil."""
         a = dict(base)
+        a.pop("sonido", None)
+        if perfil and suena(perfil):
+            a["sonido"] = perfil.get("sonido") or limpiar_sonido(None)
+        if perfil and perfil["tipo"] == "parte":
+            a["perfil"] = {"id": perfil["id"], "nombre": perfil["nombre"]}
+            a["vista_parte"] = perfil.get("vista_parte") or limpiar_vista_parte(None)
+            return a
         if not perfil or perfil["tipo"] != "pantalla":
             return a
         if not perfil["guardias"]:

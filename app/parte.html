@@ -169,6 +169,7 @@
 </div>
 <div class="toast" id="toast" hidden></div>
 
+<script src="/sonido.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
@@ -293,29 +294,24 @@ function pintar() {
   pintarAlerta();
 }
 /* aviso arriba (de cualquier hora) + pitido la primera vez que un grupo se queda sin profesor */
-let alertasOidas = new Set(), audio = null;
 function pintarAlerta() {
   const pend = [];
   P.franjas.forEach(f => f.huecos.forEach(h => { if (h.alerta) pend.push([f, h]); }));
+  sonar();
   const b = $("banda-alerta"); b.innerHTML = ""; b.hidden = !pend.length;
   if (!pend.length) return;
   const [f] = pend[0];
   b.append(el("span", null, "⚠"), el("span", null, `${pend.length === 1 ? "Un grupo sigue" : pend.length + " grupos siguen"} sin profesor en ${f.nombre}: ` +
     pend.map(([, h]) => (h.grupo || "grupo") + (h.aula ? " (" + h.aula + ")" : "")).join(", ")));
   if (seleccion !== f.nombre) { const ir = el("button", null, "Ver"); ir.addEventListener("click", () => { seleccion = f.nombre; elegidaAMano = f.nombre !== franjaActual(); pintar(); }); b.append(ir); }
-  const nuevas = pend.filter(([, h]) => !alertasOidas.has(h.id));
-  nuevas.forEach(([, h]) => alertasOidas.add(h.id));
-  if (nuevas.length && P.ajustes && P.ajustes.sonido_tablet !== false) pitar();
 }
-function pitar() {
-  try {
-    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-    [0, .35].forEach(t => { const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
-      g.gain.setValueAtTime(.0001, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(.3, audio.currentTime + t + .02);
-      g.gain.exponentialRampToValueAtTime(.0001, audio.currentTime + t + .25); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + .3); });
-  } catch (e) {}
+/* sonido de guardias (lo elige jefatura en Guardias › Avisos): pitido, voz y «extreme» con el nombre de quien ha firmado */
+function sonar() {
+  if (!window.TrigoSonido) return;
+  const a = P.ajustes || {};
+  TrigoSonido.configurar(a.sonido || { pitido: a.sonido_tablet !== false, voz: false, extreme: false, repetir: 0 });
+  TrigoSonido.revisar(TrigoSonido.deParte(P));
 }
-addEventListener("pointerdown", () => { try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (e) {} }, { once: true });
 /* «Voy yo»: solo pueden elegirse los profesores que ya han firmado esta hora y no están ya con otro grupo */
 function elegirFirmado(f, h) {
   const titulo = "¿Quién va a " + (h.grupo || "este grupo") + (h.aula ? " (" + h.aula + ")" : "") + "?";
@@ -449,7 +445,8 @@ function reloj() { $("hora").textContent = ahoraHM(); }
 reloj(); setInterval(reloj, 1000);
 setInterval(() => { if (P && !elegidaAMano) pintar(); }, 30000);        // pasa sola a la franja siguiente
 setInterval(cargar, 30000);                                              // firmas que se abren y cierran con la hora
-if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("parte", cargar); es.addEventListener("hola", cargar); }
+if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("parte", cargar); es.addEventListener("hola", cargar);
+  es.addEventListener("probarsonido-tablet", () => window.TrigoSonido && TrigoSonido.probar(P && P.ajustes && P.ajustes.sonido, "Prueba de sonido de la tablet de guardias.")); }
 setInterval(() => { const h = new Date().getHours(); if (h === 3) location.reload(); }, 3600000);   // un día nuevo
 cargar();
 </script>

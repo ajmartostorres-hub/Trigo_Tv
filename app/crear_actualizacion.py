@@ -240,7 +240,9 @@ def main():
         subir_codigo(f"{a.notas or 'Actualización'} (versión {version})")
     if a.github:
         import subprocess
-        gh = shutil.which("gh")
+        gh = shutil.which("gh") or next((str(x) for x in (                     # recién instalado: aún no está en el PATH
+            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe",
+            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "GitHub CLI" / "gh.exe") if x.is_file()), None)
         if not gh:
             print("\nNo encuentro el programa «gh» (GitHub CLI: https://cli.github.com). Publícalo a mano:\n"
                   f"  GitHub › {a.github} › Releases › Draft a new release › etiqueta v{version} › adjunta {salida.name}")

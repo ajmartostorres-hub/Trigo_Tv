@@ -14,7 +14,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body { background: var(--fondo); color: var(--texto); font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
-    font-size: clamp(14px, 1.05vw, 26px); overflow: hidden; display: flex; flex-direction: column; }
+    font-size: calc(clamp(14px, 1.05vw, 26px) * var(--escala, 1)); overflow: hidden; display: flex; flex-direction: column; }
   [hidden] { display: none !important; }
   header { display: flex; align-items: center; gap: 1.1em; padding: .8em 1.4em; background: var(--panel); border-bottom: 4px solid var(--acento); }
   header img { width: 3.4em; height: 3.4em; }
@@ -78,7 +78,22 @@
   .fr.pasada { opacity: .5; } .fr.actual { border-top-color: var(--acento); background: color-mix(in srgb, var(--acento) 12%, var(--panel-2)); }
   .fr.problema { border-top-color: var(--error); }
   .pie { color: var(--suave); font-size: .85em; text-align: right; padding: 0 1.4em .5em; margin-top: -.6em; }
-  @media (prefers-reduced-motion: reduce) { #alerta, .grupo.alerta { animation: none; } }
+  /* personalización (Pantallas del centro › Editar la pantalla) */
+  body.cab-compacta header { padding: .45em 1.2em; gap: .8em; border-bottom-width: 3px; }
+  body.cab-compacta header img { width: 2.2em; height: 2.2em; }
+  body.cab-compacta header h1 { font-size: 1.3em; } body.cab-compacta header p { display: none; }
+  body.cab-compacta .reloj b { font-size: 2.1em; } body.cab-compacta .reloj span { display: none; }
+  body.cab-oculta header { display: none; }
+  body.faltan-derecha main { grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); }
+  body.faltan-derecha .col-aus { grid-column: 2; } body.faltan-derecha .ahora { grid-column: 1; }
+  body.faltan-oculto main { grid-template-columns: minmax(0, 1fr); }
+  body.faltan-oculto .col-aus { display: none; } body.faltan-oculto .ahora { grid-column: 1; }
+  body.grupos-primero .dos { grid-template-columns: 1.25fr 1fr; } body.grupos-primero .dos > :first-child { order: 2; }
+  body.sin-resto main { grid-template-rows: minmax(0, 1fr); } body.sin-resto .dia { display: none; }
+  #cinta { background: var(--panel); border-top: 3px solid var(--acento); overflow: hidden; white-space: nowrap; font-size: 1.35em; font-weight: 600; padding: .45em 0; }
+  #cinta span { display: inline-block; padding-left: 100%; animation: cinta var(--cinta-dur, 30s) linear infinite; }
+  @keyframes cinta { to { transform: translateX(-100%); } }
+  @media (prefers-reduced-motion: reduce) { #alerta, .grupo.alerta { animation: none; } #cinta span { animation: none; padding-left: 1.4em; } }
   .bib { font-size: .7em; opacity: .85; font-weight: 600; }
 </style>
 <script>
@@ -100,7 +115,7 @@
 <body>
 <header>
   <img src="/icono.png" alt="">
-  <div><h1>Jefatura · Parte de guardias</h1><p id="fecha"></p></div>
+  <div><h1 id="titulo">Jefatura · Parte de guardias</h1><p id="fecha"></p></div>
   <div class="reloj"><b id="hora">--:--</b><span id="sub-reloj"></span></div>
 </header>
 <div class="alerta" id="alerta" hidden></div>
@@ -123,6 +138,8 @@
   </section>
 </main>
 <div class="pie" id="pie"></div>
+<div id="cinta" hidden><span id="cinta-texto"></span></div>
+<script src="/sonido.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
@@ -142,13 +159,46 @@ const CARA = {
 const icono = e => { const s = el("span", "ic"); s.innerHTML = SVG[e] || SVG.pendiente; return s; };
 const cara = t => { const [c, b] = CARA[t] || CARA.neutra, s = el("span", "cara");
   s.innerHTML = `<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="${c}"/><circle cx="8.6" cy="10" r="1.5" fill="#1b1b1b"/><circle cx="15.4" cy="10" r="1.5" fill="#1b1b1b"/>${b}</svg>`; return s; };
-let P = null;
+let P = null, V = null, SONIDO = null, PERFIL = "";
+const PREVIA = new URLSearchParams(location.search).get("vista") === "previa";
+
+/* cómo se ve esta pantalla (lo elige jefatura en Pantallas del centro) y su sonido de guardias */
+async function cargarApariencia() {
+  try {
+    const r = await fetch("/datos/apariencia.json" + location.search, { cache: "no-store" });
+    if (!r.ok) return;
+    const a = await r.json();
+    PERFIL = (a.perfil && a.perfil.id) || PERFIL;
+    aplicarVista(a.vista_parte || {});
+    SONIDO = PREVIA ? null : (a.sonido || null);
+    if (window.TrigoSonido) { TrigoSonido.configurar(SONIDO); if (P) TrigoSonido.revisar(TrigoSonido.deParte(P)); }
+  } catch (e) {}
+}
+function aplicarVista(v) {
+  V = v;
+  const b = document.body;
+  $("titulo").textContent = v.titulo || "Jefatura · Parte de guardias";
+  document.title = "TrigoTV · " + (v.titulo || "Jefatura");
+  b.classList.toggle("cab-compacta", v.cabecera === "compacta");
+  b.classList.toggle("cab-oculta", v.cabecera === "oculta");
+  b.classList.toggle("faltan-derecha", v.faltan === "derecha");
+  b.classList.toggle("faltan-oculto", v.faltan === "oculto");
+  b.classList.toggle("grupos-primero", v.orden === "grupos-guardias");
+  b.classList.toggle("sin-resto", v.resto_dia === false);
+  document.documentElement.style.setProperty("--escala", { grande: 1.18, "muy-grande": 1.36 }[v.tamano] || 1);
+  const t = (v.cinta || "").trim();
+  $("cinta").hidden = !t; $("cinta-texto").textContent = t;
+  document.documentElement.style.setProperty("--cinta-dur", Math.max(12, t.length * ({ lenta: .5, rapida: .2 }[v.cinta_velocidad] || .32)) + "s");
+  if (P) pintar();
+  cargarHuelga();
+}
 
 async function cargarHuelga() {
+  if (V && V.huelga === false) { $("huelga-hoy").hidden = true; return; }
   try {
     const r = await fetch("/api/huelga/hoy?t=" + Date.now(), { cache: "no-store" });
     const b = $("huelga-hoy");
-    if (!r.ok) { b.hidden = true; return; }
+    if (!r.ok || (V && V.huelga === false)) { b.hidden = true; return; }
     const d = await r.json(); b.innerHTML = ""; b.hidden = !d.huelgas.length;
     d.huelgas.forEach(h => { const x = el("div", null, `✊ ${h.titulo} · ${h.horas}`);
       x.append(el("span", null, ` — han firmado que no la secundan ${h.firmadas} de ${h.total}`)); b.append(x); });
@@ -229,8 +279,9 @@ function pintar() {
   $("resumen-dia").textContent = totG ? `${totC} de ${totG} grupos sin profesor atendidos hoy` : "Hoy no hay grupos sin profesor";
   // aviso arriba: grupos que llevan rato solos (de cualquier hora)
   const al = []; P.franjas.forEach(x => x.huecos.forEach(y => { if (y.alerta) al.push(`${y.grupo || "grupo"}${y.aula ? " (" + y.aula + ")" : ""}`); }));
-  $("alerta").hidden = !al.length;
+  $("alerta").hidden = !al.length || (V && V.banda_alerta === false);
   $("alerta").textContent = al.length ? `⚠ ${al.length === 1 ? "Un grupo sigue" : al.length + " grupos siguen"} sin profesor: ${al.join(", ")}` : "";
+  if (window.TrigoSonido && SONIDO) TrigoSonido.revisar(TrigoSonido.deParte(P));
 }
 function reloj() {
   const d = new Date();
@@ -240,12 +291,23 @@ function reloj() {
 reloj(); setInterval(reloj, 1000);
 setInterval(() => { if (P) pintar(); }, 30000);           // pasa sola a la hora siguiente
 setInterval(cargar, 60000);
-cargar(); cargarHuelga(); setInterval(cargarHuelga, 60000);
-if (window.EventSource) {
+const listo = cargarApariencia(); listo.then(cargar); setInterval(cargarHuelga, 60000);
+if (window.EventSource && !PREVIA) {
   const es = new EventSource("sse");
   ["parte", "guardias", "hola"].forEach(t => es.addEventListener(t, cargar));
   es.addEventListener("huelga", cargarHuelga);
+  es.addEventListener("apariencia", cargarApariencia);
   es.addEventListener("recargar", () => location.reload());
+  const probar = () => window.TrigoSonido && TrigoSonido.probar(SONIDO, "Prueba de sonido de la pantalla de jefatura.");
+  listo.then(() => { if (PERFIL) es.addEventListener("probarsonido-" + PERFIL, probar); });
+}
+/* vista previa desde el panel (cambios sin guardar) */
+if (PREVIA) {
+  addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.tipo === "vista_parte") aplicarVista(e.data.vista || {});
+  });
+  if (parent !== window) setTimeout(() => parent.postMessage({ tipo: "lista" }, location.origin), 300);
 }
 </script>
 </body>

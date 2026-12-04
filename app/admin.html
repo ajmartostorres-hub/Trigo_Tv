@@ -241,7 +241,22 @@
   .di-caja > .acciones { position: sticky; bottom: -22px; background: var(--panel); padding: 12px 0 6px; margin-top: 12px; border-top: 1px solid var(--borde); }
   .pt-diseno { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .pt-diseno .di-mini { width: 96px; }
+  .di-mini.parte i { font-size: .55rem; }
   @media (max-width: 900px) { .di-cuerpo { grid-template-columns: 1fr; } .di-previa-caja { position: static; } }
+  /* sonido de guardias */
+  .so-tabla { width: 100%; border-collapse: collapse; }
+  .so-tabla th, .so-tabla td { padding: 10px 8px; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: middle; }
+  .so-tabla th { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--suave); font-weight: 700; }
+  .so-tabla td.c, .so-tabla th.c { text-align: center; }
+  .so-tabla input[type=checkbox] { width: 22px; height: 22px; }
+  .so-tabla select { min-width: 140px; }
+  .so-donde b { display: block; } .so-donde small { color: var(--suave); }
+  .so-extreme { color: #fff; background: linear-gradient(135deg, #c0392b, #e05a5a); border-radius: 6px; padding: 1px 7px; font-weight: 800; letter-spacing: .04em; }
+  .so-frase { background: var(--panel-2); border-left: 4px solid var(--area, var(--acento)); border-radius: 10px; padding: 10px 14px; margin: 12px 0 0; font-style: italic; }
+  .so-frase b { font-style: normal; display: block; font-size: .8rem; color: var(--suave); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 2px; }
+  .pt-sonido { font-size: .9rem; color: var(--suave); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  @media (max-width: 760px) { .so-tabla thead { display: none; } .so-tabla tr { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--borde); padding: 8px 0; }
+    .so-tabla td { border: 0; padding: 4px; } .so-tabla td.so-donde { grid-column: 1 / -1; } .so-tabla td[data-t]::before { content: attr(data-t) " "; font-size: .8rem; color: var(--suave); } }
   .pt-pasos { padding-left: 22px; display: grid; gap: 8px; margin-bottom: 10px; }
   kbd { border: 1px solid var(--borde); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; font-size: .85em; background: var(--panel-2); }
   /* inicio */
@@ -504,6 +519,7 @@
     td .acciones { justify-content: flex-start; flex-wrap: wrap; }
   }
 </style>
+<script src="/sonido.js"></script>
 <script>
 /* Colores del tema guardado (Administración → Apariencia): el inicio de sesión y el panel usan los mismos que las pantallas */
 (function () {
@@ -635,7 +651,7 @@
       <div class="pm-cuerpo">
         <div class="pm-aviso" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:0">
           <span style="flex:1 1 340px"><b>Crear el profesorado desde el PDF de Peñalara.</b> Cada página trae el código y el nombre
-            (0173-D-Santiago Martinez Costas): se crea un profesor por persona, con <b>su código como clave para firmar</b>. Si la plaza es compartida,
+            (0173-D-Ana García López): se crea un profesor por persona, con <b>su código como clave para firmar</b>. Si la plaza es compartida,
             el segundo lleva una B detrás (1115 y 1115B). A los que ya estaban no se les cambia nada.
             <small id="pm-prof-pdf-nombre" style="display:block;margin-top:4px;color:var(--suave)"></small></span>
           <button class="primario" id="pm-prof-pdf">📄 Crear el profesorado desde el PDF</button>
@@ -1262,13 +1278,25 @@
   </div>
 
   <div data-panel="avisos" hidden>
+    <section id="sec-sonido">
+      <h2>🔊 Sonido de guardias</h2>
+      <p class="ayuda">Cuando un grupo sigue <b>sin profesor</b> pasados los minutos de aviso (más abajo), puede sonar en la tablet de la sala de profesores y en las
+        pantallas que muestran el parte o las guardias. <b>Voz</b> dice el grupo y el aula. <span class="so-extreme">EXTREME</span> dice además, en alto,
+        el <b>nombre de quien ha firmado la guardia de esa hora y no ha ido</b> a ningún grupo. La pantalla del hall nunca suena ni dice nombres.</p>
+      <div class="tabla-scroll"><table class="so-tabla">
+        <thead><tr><th>Dónde suena</th><th class="c">Pitido / campanilla</th><th class="c">Voz: grupo sin profesor</th><th class="c"><span class="so-extreme">EXTREME</span> nombre de quien firmó y no ha ido</th><th>Repetir</th><th></th></tr></thead>
+        <tbody id="so-filas"></tbody>
+      </table></div>
+      <div class="so-frase" id="so-frase"></div>
+      <p class="ayuda" id="so-voz-aviso" style="margin:8px 0 0"></p>
+      <div class="acciones" style="margin-top:12px"><button class="primario" id="so-guardar">Guardar el sonido</button><span class="ayuda" id="so-estado"></span></div>
+    </section>
     <section id="sec-avisos">
       <h2>Avisos de grupos sin cubrir e informe automático</h2>
       <p class="ayuda">Cuando una hora lleva unos minutos empezada y un grupo sigue sin profesor, la tablet y las pantallas lo ponen en rojo parpadeando
-        (y la tablet pita). Además, jefatura puede recibir un aviso por <b>correo</b> o <b>Telegram</b>, y el informe del mes cada día 1.</p>
+        (y suena lo que elijas arriba, en «Sonido de guardias»). Además, jefatura puede recibir un aviso por <b>correo</b> o <b>Telegram</b>, y el informe del mes cada día 1.</p>
       <div class="pg-ajustes">
         <label class="campo">Avisar a los … minutos de empezar la hora<input type="number" id="av-minutos" min="0" max="30" style="width:90px"></label>
-        <label class="check"><input type="checkbox" id="av-sonido"> Pitido en la tablet</label>
         <label class="check"><input type="checkbox" id="av-grupos"> Avisar a jefatura de los grupos sin cubrir</label>
       </div>
       <div class="av-canales">
@@ -1680,6 +1708,7 @@ function abrirPestana(p) {
   if (p === "horarioprof" || p === "puesta" || p === "cuadrante") cargarHorario();
   if (p === "puesta") { cargarPuesta(true); cargarGuardiasAdmin(); cargarParteAdmin(); }
   if (["hoy", "cuadrante", "profesores", "informes", "avisos"].includes(p)) cargarParteAdmin();
+  if (p === "avisos") cargarSonido();
 }
 function pintarNav(area, p) {
   document.querySelectorAll("#areas button").forEach(b => b.classList.toggle("activa", b.dataset.area === area));
@@ -3135,7 +3164,6 @@ function pintarAvisosAjustes() {
   if (avSucio) return;                                  // no pisar lo que se está escribiendo
   const a = RS.ajustes || {};
   if (document.activeElement !== $("av-minutos")) $("av-minutos").value = a.aviso_minutos ?? 5;
-  $("av-sonido").checked = a.sonido_tablet !== false;
 }
 async function cargarAvisos() {
   try { AV = await api("/api/avisos"); } catch (e) { return; }
@@ -3174,7 +3202,7 @@ function datosAvisos() {
 }
 async function guardarAvisos(silencio) {
   try {
-    RS = { ...RS, ...(await api("/api/parte", { accion: "ajustes", ajustes: { aviso_minutos: $("av-minutos").value, sonido_tablet: $("av-sonido").checked } })) };
+    RS = { ...RS, ...(await api("/api/parte", { accion: "ajustes", ajustes: { aviso_minutos: $("av-minutos").value } })) };
     AV = await api("/api/avisos", { accion: "guardar", avisos: datosAvisos() }); avSucio = false; pintarAvisos();
     if (!silencio) aviso("Avisos guardados"); return true;
   } catch (e) { aviso(e.message, true); return false; }
@@ -3974,6 +4002,15 @@ function pintarPantallas() {
       }
       p.guardias = muestraG;
     }
+    if (p.tipo === "parte") {
+      const caja = el("div", "pt-diseno"), vp = { ...VP_DEFECTO, ...(p.vista_parte || {}) };
+      caja.append(miniParte(vp));
+      caja.append(el("div", "ayuda", `«${vp.titulo}» · Faltan hoy: ${{ izquierda: "izquierda", derecha: "derecha", oculto: "no" }[vp.faltan]} · ` +
+        `letra ${{ normal: "normal", grande: "grande", "muy-grande": "muy grande" }[vp.tamano]}${vp.cinta ? " · con cinta" : ""}`));
+      const b = el("button", "primario", "🎨 Editar la pantalla"); b.type = "button";
+      b.addEventListener("click", () => editarVistaParte(p));
+      caja.append(b); t.append(caja);
+    }
     if (p.tipo === "pantalla" && !p.diseno) {
       const ch = el("div", "pt-checks");
       [["noticias", "Noticias"], ["eventos", "Eventos"], ["guardias", "Guardias de ahora"], ["ausentes", "A quién se cubre (nombre del que falta)"]].forEach(([k, x]) => {
@@ -3989,6 +4026,11 @@ function pintarPantallas() {
       fila.append(sel("tiempo", "El tiempo", [["alternar", "Alternando con las noticias"], ["cabecera", "En la cabecera"], ["ambos", "En los dos sitios"], ["oculto", "No"]]),
                   sel("solar", "Fotovoltaica", [["alternar", "Alternando con las noticias"], ["oculto", "No"]]));
       t.append(ch, fila);
+    }
+    if (p.tipo === "parte" || p.guardias) {
+      const so = el("div", "pt-sonido"); so.append("🔊 Sonido: " + soResumen(p.sonido));
+      const ir = el("button", "mini", "Cambiar"); ir.type = "button"; ir.addEventListener("click", () => abrirPestana("avisos"));
+      so.append(ir); t.append(so);
     }
     const lip = el("label", "campo", "IP del ordenador de esta pantalla"), ips = el("input");
     ips.value = (p.ips || []).join(", "); ips.placeholder = "por ejemplo 10.229.140.150 (vacío = cualquiera, con sesión)";
@@ -4175,6 +4217,134 @@ $("pt-guardar").addEventListener("click", async () => {
         aviso("Pantallas guardadas. Se recargan solas en unos segundos."); }
   catch (e) { aviso(e.message, true); }
 });
+
+/* =================== sonido de guardias =================== */
+let SO = null, soSucio = false;
+const SO_REPETIR = [[0, "Solo una vez"], [2, "Cada 2 min"], [3, "Cada 3 min"], [5, "Cada 5 min"], [10, "Cada 10 min"]];
+const soSuena = p => p.tipo === "parte" || p.guardias;
+const soResumen = c => !c || !(c.pitido || c.voz || c.extreme) ? "Sin sonido" :
+  [c.pitido && "pitido", c.voz && "voz", c.extreme && "EXTREME"].filter(Boolean).join(" + ") + (c.repetir ? ` · se repite cada ${c.repetir} min` : " · una vez");
+async function cargarSonido() {
+  if (soSucio && SO) return pintarSonido();
+  try {
+    const [pt, rs] = await Promise.all([api("/api/pantallas"), api("/api/parte/resumen")]);
+    if (!ptSucio) PT = pt;
+    const a = rs.ajustes || {};
+    SO = { tablet: { ...(a.sonido || { pitido: a.sonido_tablet !== false, voz: false, extreme: false, repetir: 3 }) },
+           pantallas: pt.pantallas.filter(soSuena).map(p => ({ id: p.id, nombre: p.nombre, tipo: p.tipo, ips: p.ips,
+             sonido: { pitido: false, voz: false, extreme: false, repetir: 3, ...(p.sonido || {}) } })) };
+  } catch (e) { return aviso(e.message, true); }
+  pintarSonido();
+}
+function pintarSonido() {
+  const tb = $("so-filas"); tb.innerHTML = "";
+  const filas = [{ id: "tablet", nombre: "Tablet de guardias", sub: "La de la sala de profesores (firmar, «Voy yo»)", ic: "📱", c: SO.tablet }]
+    .concat(SO.pantallas.map(p => ({ id: p.id, nombre: p.nombre, ic: p.tipo === "parte" ? "🗂️" : "👩‍🏫", c: p.sonido,
+      sub: (p.tipo === "parte" ? "Pantalla de jefatura" : "Pantalla con guardias") + (p.ips && p.ips.length ? " · " + [].concat(p.ips).join(", ") : "") })));
+  filas.forEach(f => {
+    const tr = el("tr"), d = el("td", "so-donde"); d.append(el("b", null, f.ic + " " + f.nombre), el("small", null, f.sub)); tr.append(d);
+    [["pitido", "Pitido"], ["voz", "Voz"], ["extreme", "Extreme"]].forEach(([k, t]) => {
+      const td = el("td", "c"), x = el("input"); td.dataset.t = t; x.type = "checkbox"; x.checked = !!f.c[k];
+      x.setAttribute("aria-label", `${t} en ${f.nombre}`);
+      x.addEventListener("change", () => { f.c[k] = x.checked; soCambio(); });
+      td.append(x); tr.append(td);
+    });
+    const tr2 = el("td"), sr = el("select"); tr2.dataset.t = "Repetir";
+    SO_REPETIR.forEach(([v, t]) => { const o = el("option", null, t); o.value = v; sr.append(o); }); sr.value = f.c.repetir ?? 3;
+    sr.addEventListener("change", () => { f.c.repetir = +sr.value; soCambio(); }); tr2.append(sr); tr.append(tr2);
+    const ta = el("td"), acc = el("div", "acciones");
+    const oir = el("button", "mini", "▶ Escuchar aquí"); oir.title = "Suena en este ordenador, con lo marcado en esta fila";
+    oir.addEventListener("click", () => { if (!(f.c.pitido || f.c.voz || f.c.extreme)) return aviso("Marca antes algo (pitido, voz o extreme)", true); TrigoSonido.probar(f.c); });
+    const alla = el("button", "mini", "📣 Probar allí"); alla.title = "Suena en la " + (f.id === "tablet" ? "tablet" : "pantalla") + " (tiene que estar encendida)";
+    alla.addEventListener("click", async () => { try { await api("/api/pantallas", { accion: "probar_sonido", id: f.id }); aviso("Enviado: debería sonar ahora en «" + f.nombre + "»"); } catch (e) { aviso(e.message, true); } });
+    acc.append(oir, alla); ta.append(acc); tr.append(ta);
+    tb.append(tr);
+  });
+  if (!SO.pantallas.length) { const tr = el("tr"), td = el("td", "ayuda", "Ninguna pantalla muestra el parte o las guardias: en «Pantallas del centro» dale a la sala de profesores un hueco de guardias."); td.colSpan = 6; tr.append(td); tb.append(tr); }
+  // frase de ejemplo
+  const alguna = filas.find(f => f.c.extreme) || filas.find(f => f.c.voz);
+  const fr = $("so-frase"); fr.innerHTML = "";
+  fr.append(el("b", null, alguna ? "Así sonará (ejemplo con datos inventados)" : "Sin voz: solo pitido o nada"),
+    alguna ? "«" + TrigoSonido.frase([{ grupo: "2º ESO B", aula: "12" }], alguna.c.extreme ? ["Marta Romero"] : [], alguna.c) + "»" : "Marca «Voz» o «Extreme» para que diga el grupo en alto.");
+  $("so-voz-aviso").textContent = TrigoSonido.hayVoz() ? "" :
+    "Este navegador no tiene voz en español instalada. En Windows: Configuración › Hora e idioma › Voz › Agregar voces › Español (España). Cada ordenador que deba hablar necesita su voz.";
+}
+function soCambio() { soSucio = true; $("so-estado").textContent = "Hay cambios sin guardar"; pintarSonido(); }
+$("so-guardar").addEventListener("click", async () => {
+  try {
+    await api("/api/parte", { accion: "ajustes", ajustes: { sonido: SO.tablet } });
+    const r = await api("/api/pantallas", { accion: "sonido", sonidos: Object.fromEntries(SO.pantallas.map(p => [p.id, p.sonido])) });
+    if (!ptSucio) PT = r;
+    soSucio = false; $("so-estado").textContent = ""; aviso("Sonido guardado. Las pantallas y la tablet lo cogen solas en unos segundos.");
+    await cargarSonido();
+  } catch (e) { aviso(e.message, true); }
+});
+
+/* =================== pantalla de jefatura: personalizar =================== */
+const VP_DEFECTO = { titulo: "Jefatura · Parte de guardias", cabecera: "completa", faltan: "izquierda", orden: "guardias-grupos", resto_dia: true,
+  tamano: "normal", banda_alerta: true, huelga: true, cinta: "", cinta_velocidad: "normal" };
+function miniParte(v) {
+  const m = el("div", "di-mini parte"), cols = v.faltan === "oculto" ? "1fr" : v.faltan === "derecha" ? "70fr 30fr" : "30fr 70fr";
+  const filas = [v.cabecera !== "oculta" && "cab", "main", v.resto_dia !== false && "dia", v.cinta && "cinta"].filter(Boolean);
+  const areas = filas.map(f => f === "main" ? (v.faltan === "oculto" ? '"ah"' : v.faltan === "derecha" ? '"ah fa"' : '"fa ah"') : v.faltan === "oculto" ? `"${f}"` : `"${f} ${f}"`);
+  m.style.gridTemplateAreas = areas.join(" "); m.style.gridTemplateColumns = cols;
+  m.style.gridTemplateRows = filas.map(f => f === "main" ? "1fr" : f === "dia" ? ".5fr" : ".22fr").join(" ");
+  const pon = (a, t, c) => { const i = el("i", null, t); i.style.gridArea = a; i.style.background = c; m.append(i); };
+  if (v.cabecera !== "oculta") pon("cab", "", "#556");
+  if (v.faltan !== "oculto") pon("fa", "Faltan", "#e05a5a");
+  pon("ah", "Ahora", "#f2b134");
+  if (v.resto_dia !== false) pon("dia", "Día", "#7c9cff");
+  if (v.cinta) pon("cinta", "", "#6fc2a0");
+  return m;
+}
+function editarVistaParte(p) {
+  const v = { ...VP_DEFECTO, ...(p.vista_parte || {}) };
+  const velo = el("div", "tq-velo"), c = el("div", "tq-caja di-caja");
+  c.append(el("h2", null, `🎨 Pantalla de jefatura «${p.nombre}»`),
+           el("p", "ayuda", "Elige qué se ve y dónde. A la derecha ves cómo queda con el parte de hoy. Al terminar, pulsa «Aplicar» y luego «Guardar las pantallas»."));
+  const cuerpo = el("div", "di-cuerpo"), ctrl = el("div", "di-ctrl");
+  const pv = el("div", "di-previa-caja"), marco = el("div", "di-previa"), ifr = el("iframe");
+  ifr.title = "Vista previa"; ifr.tabIndex = -1; ifr.src = `/?pantalla=${encodeURIComponent(p.id)}&vista=previa`;
+  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa: no se guarda nada hasta que pulses «Guardar las pantallas»."));
+  const escalar = () => { ifr.style.transform = `scale(${marco.clientWidth / 1920})`; };
+  const enviar = () => { try { ifr.contentWindow.postMessage({ tipo: "vista_parte", vista: v }, location.origin); } catch (e) {} };
+  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") enviar(); };
+  addEventListener("message", alMensaje);
+  ifr.addEventListener("load", () => { escalar(); setTimeout(enviar, 700); });
+  const ro = new ResizeObserver(escalar); ro.observe(marco);
+  const cerrar = () => { removeEventListener("message", alMensaje); ro.disconnect(); velo.remove(); };
+  const campo = (txt, nodo) => { const l = el("label", "campo", txt); l.append(nodo); return l; };
+  const sel = (k, ops) => { const s2 = el("select"); ops.forEach(([x, t]) => { const o = el("option", null, t); o.value = x; s2.append(o); }); s2.value = v[k];
+    s2.addEventListener("change", () => { v[k] = s2.value; enviar(); }); return s2; };
+  const check = (k, txt) => { const l = el("label", "check"), x = el("input"); x.type = "checkbox"; x.checked = v[k] !== false;
+    x.addEventListener("change", () => { v[k] = x.checked; enviar(); }); l.append(x, " " + txt); return l; };
+  const ti = el("input"); ti.maxLength = 60; ti.value = v.titulo; ti.addEventListener("input", () => { v.titulo = ti.value; enviar(); });
+  ctrl.append(el("h3", null, "1. Arriba"), campo("Título", ti),
+    campo("Cabecera", sel("cabecera", [["completa", "Completa (logo, título, fecha y hora)"], ["compacta", "Compacta (más sitio para el parte)"], ["oculta", "Sin cabecera"]])),
+    el("h3", null, "2. Cómo se reparte"),
+    campo("«Faltan hoy»", sel("faltan", [["izquierda", "A la izquierda"], ["derecha", "A la derecha"], ["oculto", "No mostrar (más sitio para la hora actual)"]])),
+    campo("En la hora actual", sel("orden", [["guardias-grupos", "Primero el profesorado de guardia, luego los grupos"], ["grupos-guardias", "Primero los grupos sin profesor"]])),
+    check("resto_dia", "«El resto del día» abajo (todas las horas de un vistazo)"),
+    campo("Tamaño de la letra", sel("tamano", [["normal", "Normal"], ["grande", "Grande (se lee desde más lejos)"], ["muy-grande", "Muy grande"]])),
+    el("h3", null, "3. Avisos"),
+    check("banda_alerta", "Banda roja arriba cuando un grupo lleva rato sin profesor"),
+    check("huelga", "Banda morada los días de huelga"));
+  const ci = el("input"); ci.maxLength = 300; ci.value = v.cinta; ci.placeholder = "por ejemplo «Claustro a las 16:30 en el salón de actos» (vacío = sin cinta)";
+  ci.addEventListener("input", () => { v.cinta = ci.value; enviar(); });
+  ctrl.append(campo("Cinta que pasa abajo (texto propio)", ci),
+    campo("Velocidad de la cinta", sel("cinta_velocidad", [["lenta", "Lenta"], ["normal", "Normal"], ["rapida", "Rápida"]])),
+    el("p", "ayuda", "El sonido de esta pantalla (pitido, voz y EXTREME) se elige en Guardias › Parte y avisos › Sonido de guardias."));
+  cuerpo.append(ctrl, pv); c.append(cuerpo);
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Aplicar"), no = el("button", null, "Cancelar");
+  ok.addEventListener("click", () => {
+    v.titulo = v.titulo.trim() || VP_DEFECTO.titulo;
+    p.vista_parte = v; ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar · pulsa «Guardar las pantallas»";
+    cerrar(); pintarPantallas(); aviso("Aplicado. Pulsa «Guardar las pantallas» para que lo vea la pantalla de jefatura.");
+  });
+  no.addEventListener("click", cerrar);
+  acc.append(ok, no); c.append(acc);
+  velo.append(c); document.body.append(velo);
+}
 
 /* =================== usuarios =================== */
 function pintarUsuarios(lista) {

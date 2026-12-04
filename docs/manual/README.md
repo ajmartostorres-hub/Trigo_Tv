@@ -1,3 +1,5 @@
+> 📕 **Manual completo en PDF (A4, por pantallas: jefatura, sala de profesores y hall):** [Manual_TrigoTV.pdf](Manual_TrigoTV.pdf)
+
 <!-- portada -->
 <p align="center">
   <img src="img/banner.svg" alt="TrigoTV · Parte de guardias · Manual paso a paso" width="100%">
@@ -230,14 +232,14 @@ Cuando vuelve el titular, pulsa **Terminar sustitución** en la fila del sustitu
 
 El PDF **«Horario semanal: Profesores»** de **Peñalara GHC**, con todo el claustro, tal cual sale del programa:
 
-- **una página por plaza**, con la cabecera `código-turno-Nombre Apellidos - Departamento-Cuerpo` (por ejemplo `0173-D-Santiago Martinez Costas - Educación Física-…`);
+- **una página por plaza**, con la cabecera `código-turno-Nombre Apellidos - Departamento-Cuerpo` (por ejemplo `0173-D-Ana García López - Educación Física-…`);
 - los días en columnas (Lunes…Viernes) y las horas a la izquierda («8:15 9:10»), **de mañana y de tarde**;
 - en cada casilla, la **materia**, el **grupo** (`1AFDM02`, `2ELEB01-A`…) y el **aula** (`Aula B103`, `C201`, `D301_Pintura`…). Las casillas de varias horas (una clase doble o triple) cuentan en todas sus horas.
 
 TrigoTV reconoce a cada profesor por el **código** del principio de la cabecera (si la lista del paso 2 lleva la columna `Codigo` con esos códigos) o, si no, por su **nombre**.
 
 > [!NOTE]
-> **Plazas compartidas.** Si en la cabecera van dos nombres separados por «/» (`1115-V-Javier Vaquerizo Vaquerizo/ Juan José Juarez - …`), el horario se pone **a las dos personas**. Las dos tienen que estar en la lista del paso 2; si falta una, se avisa.
+> **Plazas compartidas.** Si en la cabecera van dos nombres separados por «/» (`1115-V-Pedro Sánchez Ruiz/ Marta Gil Soto - …`), el horario se pone **a las dos personas**. Las dos tienen que estar en la lista del paso 2; si falta una, se avisa.
 
 > [!IMPORTANT]
 > **Mañana y tarde.** Cada fila del PDF se une a la sesión del paso 1 que tiene **las mismas horas**. Si en el PDF hay horas que no son ninguna sesión (por ejemplo, las de la tarde, si en el paso 1 solo pusiste la mañana), sale el aviso **«⚠ Estas horas del PDF no coinciden con ninguna sesión del centro»** con esas horas, y el paso 3 **no se puede confirmar**. Lo más fácil es sacar las sesiones del mismo PDF en el paso 1 ([A2](#p-a2)).

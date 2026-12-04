@@ -69,6 +69,7 @@ import parte as mod_parte  # noqa: E402
 import avisos as mod_avisos  # noqa: E402
 import informes as mod_informes  # noqa: E402
 import perfiles as mod_perfiles  # noqa: E402
+import sonido as mod_sonido  # noqa: E402
 import huelgas as mod_huelgas  # noqa: E402
 import horario as mod_horario  # noqa: E402
 import copias as mod_copias  # noqa: E402
@@ -622,7 +623,7 @@ PAGINAS = {
     "/huelga": ("huelga.html", "ver"),
     "/icono.png": ("icono.png", "publico"),
 }
-TIPOS = {".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml"}
+TIPOS = {".js": "text/javascript; charset=utf-8", ".html": "text/html; charset=utf-8", ".json": "application/json; charset=utf-8", ".png": "image/png", ".svg": "image/svg+xml"}
 
 CSP = ("default-src 'self'; img-src * data:; media-src 'self'; style-src 'self' 'unsafe-inline'; "
        "script-src 'self' 'unsafe-inline'; connect-src 'self'; "
@@ -1051,6 +1052,9 @@ class Manejador(BaseHTTPRequestHandler):
             if pf and pf["tipo"] == "parte":
                 return self.responder(200, (RECURSOS / "pantalla_parte.html").read_bytes(), TIPOS[".html"])
 
+        if ruta == "/sonido.js":                       # sonido de guardias (tablet, jefatura, sala de profesores)
+            return self.responder(200, mod_sonido.JS.encode("utf-8"), TIPOS[".js"])
+
         if ruta.startswith("/tablet/"):               # enlace QR para preparar una tablet: entra sola y se queda
             return self.entrar_tablet(ruta.rsplit("/", 1)[1])
 
@@ -1473,6 +1477,23 @@ class Manejador(BaseHTTPRequestHandler):
             except Exception:
                 log.exception("Huelga: error actualizando el parte")
             return self.json(200, {"ok": True, **hu.panel(), "profesores": hu.detalle(), **extra})
+
+        if ruta == "/api/pantallas" and datos.get("accion") == "sonido":
+            try:
+                self.server.perfiles.cambiar_sonidos(datos.get("sonidos") or {})
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
+            log.info("%s ha cambiado el sonido de guardias de las pantallas", usuario)
+            avisador.enviar("apariencia")
+            avisador.enviar("parte")
+            return self.json(200, {"ok": True, **self.datos_pantallas()})
+
+        if ruta == "/api/pantallas" and datos.get("accion") == "probar_sonido":
+            pid = str(datos.get("id") or "")
+            if pid != "tablet" and not mod_perfiles.suena(self.server.perfiles.obtener(pid)):
+                return self.json(400, {"error": "Esa pantalla no tiene sonido de guardias"})
+            avisador.enviar("probarsonido-" + pid)
+            return self.json(200, {"ok": True})
 
         if ruta == "/api/pantallas":
             try:

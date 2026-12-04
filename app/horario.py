@@ -2,8 +2,8 @@
 Horario del profesorado, leído del PDF «Horario semanal: Profesores» de Peñalara GHC (el que usa el centro).
 
 Cada página es el horario de una plaza, con una cabecera como
-    «0173-D-Santiago Martinez Costas - Educación Física-Catedraticos de Enseñanza Secundaria»
-    «1115-V-Javier Vaquerizo Vaquerizo/ Juan José Juarez - Organización y Procesos…»   (horario compartido)
+    «0173-D-Ana García López - Educación Física-Catedraticos de Enseñanza Secundaria»
+    «1115-V-Pedro Sánchez Ruiz/ Marta Gil Soto - Organización y Procesos…»   (horario compartido)
 y debajo la cuadrícula: una columna por día (Lunes…Viernes) y una fila por sesión con sus horas («8:15 9:10»).
 
 Cómo se lee:
@@ -116,14 +116,14 @@ def profesor_de_pagina(texto, profesores):
 
 # ====================================================================== cabecera de la página
 def leer_cabecera(linea):
-    """«0173-D-Santiago Martinez Costas - Educación Física-Catedr…» → {codigo, nombres: [..], departamento}.
-    Si la plaza es compartida («Javier Vaquerizo Vaquerizo/ Juan José Juarez») salen los dos nombres."""
+    """«0173-D-Ana García López - Educación Física-Catedr…» → {codigo, nombres: [..], departamento}.
+    Si la plaza es compartida («Pedro Sánchez Ruiz/ Marta Gil Soto») salen los dos nombres."""
     m = RE_CABECERA.match(str(linea or ""))
     if not m:
         return None
     codigo, resto = m.group(1), m.group(2)
     izq, _, dep = resto.partition(" - ")
-    if not _:                                       # «2061-José Pedro Miranda Gomez - …» siempre lleva « - »
+    if not _:                                       # «2061-Luis Martín Prieto - …» siempre lleva « - »
         izq, dep = resto, ""
     trozos = izq.split("-")
     while len(trozos) > 1 and len(_tokens(trozos[0])) < 2:     # «D», «V», «1/2», «LC», «SAN2», «ESPEC 1»… no son el nombre
@@ -365,7 +365,7 @@ RE_CUERPO = re.compile(r"^(profesores|catedraticos|maestros|cuerpo)\b")
 
 
 def profesores_del_pdf(contenido: bytes) -> dict:
-    """Lista del profesorado con la cabecera de cada página («0173-D-Santiago Martinez Costas - Educación Física…»).
+    """Lista del profesorado con la cabecera de cada página («0173-D-Ana García López - Educación Física…»).
     Si una página es compartida, el primero se queda el código y los demás llevan B, C… detrás (1115, 1115B).
     → {"profesores": [{codigo, nombre, departamento, pagina}], "sin_cabecera": [páginas], "paginas": n}"""
     try:
@@ -392,7 +392,7 @@ def profesores_del_pdf(contenido: bytes) -> dict:
                 sin_nombre.append({"pagina": num, "codigo": cab["codigo"], "texto": linea[:80]})
                 continue
             for i, nombre in enumerate(nombres):
-                if "," in nombre:                       # «Leon Valle, Ángela» → «Ángela Leon Valle»
+                if "," in nombre:                       # «Romero Díaz, Clara» → «Clara Romero Díaz»
                     ap, _, no = nombre.partition(",")
                     nombre = f"{no.strip()} {ap.strip()}"
                 nombre = " ".join(nombre.split())

@@ -117,7 +117,7 @@ def _sin_tildes(t: str) -> str:
 
 
 def bonito(nombre: str) -> str:
-    """«PINILLA GARCÍA, CRISTINA» → «Cristina Pinilla García»; respeta lo que ya viene bien escrito."""
+    """«GÓMEZ RUIZ, ELENA» → «Elena Gómez Ruiz»; respeta lo que ya viene bien escrito."""
     n = " ".join(str(nombre or "").replace("\u00a0", " ").split()).strip(" ;,")
     if "," in n:                                     # «Apellidos, Nombre»
         ap, _, no = n.partition(",")
@@ -274,10 +274,17 @@ class Parte:
         self._kid = hashlib.sha256(self._clave).hexdigest()[:8] + ":"   # las huellas hechas con otra clave no valen
         self.ruta_aj = carpeta / "parte_ajustes.json"
         self.ajustes = {**AJUSTES, **_leer(self.ruta_aj, {})}
+        self.ajustes["sonido"] = self._sonido(self.ajustes.get("sonido"), self.ajustes)
         self._cache_stats = None                     # (clave, resultado)
         self.rechazos = collections.deque(maxlen=30)  # últimos intentos rechazados en la tablet (para jefatura)
 
     # ------------------------------------------------------------ ajustes
+    @staticmethod
+    def _sonido(s, a) -> dict:
+        """Sonido de la tablet: pitido, voz con el grupo sin profesor y «extreme» (dice quién ha firmado y no ha ido)."""
+        import perfiles
+        return perfiles.limpiar_sonido(s, {**perfiles.SONIDO_DEFECTO, "pitido": a.get("sonido_tablet", True) is not False})
+
     def guardar_ajustes(self, nuevos: dict):
         a = dict(self.ajustes)
         if "inicio_curso" in nuevos:
@@ -296,6 +303,11 @@ class Parte:
             if not 0 <= m <= 30:
                 raise ValueError("El aviso tiene que ser entre 0 y 30 minutos después de empezar la hora")
             a["aviso_minutos"] = m
+        if "sonido_tablet" in nuevos and "sonido" not in nuevos:
+            a["sonido"] = {**a.get("sonido", {}), "pitido": bool(nuevos["sonido_tablet"])}
+        if "sonido" in nuevos:
+            a["sonido"] = self._sonido(nuevos["sonido"], a)
+        a["sonido_tablet"] = a["sonido"]["pitido"]          # lo que usaban las versiones anteriores
         with self.lock:
             self.ajustes = a
             _guardar(self.ruta_aj, a)

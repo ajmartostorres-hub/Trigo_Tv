@@ -400,6 +400,7 @@ trigotv/
 │   ├── rutas.py              ← dónde se guardan los datos
 │   ├── servidor.py           ← el servidor web (también se puede lanzar solo: python3 app/servidor.py)
 │   ├── parte.py, huelgas.py, horario.py, guardias.py, puesta.py…   ← parte, huelgas, horarios, puesta en marcha
+│   ├── perfiles.py, sonido.py   ← cada pantalla (diseño, pantalla de jefatura) y el sonido de guardias (/sonido.js)
 │   ├── actualizar.py, version.py, crear_actualizacion.py            ← actualizaciones
 │   ├── descargar_jsp.py, extraer_eventos.py, codigo2fa.py           ← agenda de Raíces
 │   ├── *.html                ← kiosko, login, panel, tablets del parte y de huelga
@@ -416,6 +417,23 @@ En `datos_centro/` se crean solos al arrancar: `usuarios.json`, `sesiones.json`,
 vídeos subidos), `PRIMER_ACCESO.txt` y `pin_clave.bin` (clave para reconocer el PIN en la tablet de huelga: no la subas a
 GitHub; si se pierde se rehace sola y los PIN siguen valiendo). Para una copia de seguridad, usa
 Configuración › Copias (archivo `.ttv`). Más detalle en `ESTRUCTURA.md`.
+
+## Sonido de guardias (voz y modo EXTREME)
+
+En **Profesorado › Parte y avisos › 🔊 Sonido de guardias** se elige, para la tablet y para cada pantalla
+que muestra el parte o las guardias (jefatura, sala de profesores), qué suena cuando un grupo sigue sin profesor
+pasados los minutos de aviso:
+
+- **Pitido** (con voz, una campanilla antes de hablar).
+- **Voz**: «Atención. Segundo ESO B, en el aula B012, sigue sin profesor.»
+- **EXTREME**: además dice el nombre de quien ha firmado la guardia de esa hora y no está con ningún grupo.
+- **Repetir** cada 2, 3, 5 o 10 minutos mientras siga solo (o una vez). «▶ Escuchar aquí» y «📣 Probar allí».
+
+Usa la voz en español del propio ordenador (sin internet). El hall nunca recibe sonido ni nombres: el servidor
+solo manda la configuración de sonido a pantallas con guardias o parte.
+
+La **pantalla de jefatura** también se personaliza (Pantallas del centro › 🎨 Editar la pantalla): título,
+cabecera, dónde va «Faltan hoy», orden, «El resto del día», tamaño de letra, bandas de aviso y una cinta de texto.
 
 ## Puesta en marcha
 

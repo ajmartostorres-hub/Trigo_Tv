@@ -1,0 +1,11 @@
+TrigoTV - sonido de guardias (voz y EXTREME), pantalla de jefatura personalizable y manual nuevo
+=================================================================================================
+1. Cierra TrigoTV (icono de la bandeja > Salir).
+2. Descomprime este .zip DENTRO de C:\Users\profesor\Desktop\trigotv y acepta "Reemplazar los archivos".
+   (Lleva solo las carpetas app\ y docs\ con lo que cambia; no toca datos_centro.)
+3. Abre TrigoTV.bat y prueba: Profesorado > Parte y avisos > Sonido de guardias,
+   y Configuración > Pantallas del centro > Jefatura > Editar la pantalla.
+4. Cuando esté bien: herramientas\publicar.bat  (notas: "Sonido de guardias con voz y EXTREME; pantalla de jefatura personalizable").
+
+Archivos: app\sonido.py (nuevo), perfiles.py, parte.py, servidor.py, horario.py, admin.html, index.html,
+parte.html, pantalla_parte.html, docs\LEEME_completo.md, docs\manual\README.md, docs\manual\Manual_TrigoTV.pdf

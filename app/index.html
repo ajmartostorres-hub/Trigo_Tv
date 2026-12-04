@@ -382,6 +382,7 @@
 </div>
 <div class="aviso" id="aviso">Sin conexión con el servidor · mostrando últimos datos</div>
 
+<script src="/sonido.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const VISTA_PREVIA = new URLSearchParams(location.search).get("vista") === "previa";
@@ -601,7 +602,13 @@ async function cargar(url) {
 const sello = iso => iso ? "act. " + new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
 async function cargarApariencia() {
-  try { const a = await cargar(CONFIG.urlApariencia); delete a.temas; aplicarApariencia(a); } catch (e) {}
+  try { const a = await cargar(CONFIG.urlApariencia); delete a.temas; a.sonido = a.sonido || null; aplicarApariencia(a); sonarGuardias(); } catch (e) {}
+}
+/* sonido de guardias: solo en pantallas con guardias (sala de profesores). El hall nunca lo recibe del servidor. */
+function sonarGuardias() {
+  if (!window.TrigoSonido || VISTA_PREVIA) return;
+  TrigoSonido.configurar(A.sonido || null);
+  if (A.sonido) TrigoSonido.revisar(TrigoSonido.deGuardias(guardias));
 }
 async function actualizarDatos() {
   let fallo = false;
@@ -808,6 +815,7 @@ const ahoraHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad
 async function cargarGuardias() {
   try { guardias = await cargar("datos/guardias.json"); } catch (e) {}
   pintarGuardias();
+  if (A.sonido && window.TrigoSonido && !VISTA_PREVIA) TrigoSonido.revisar(TrigoSonido.deGuardias(guardias));
 }
 function franjasDeGuardia() {
   const mapa = new Map();
@@ -1220,6 +1228,8 @@ function conectarAvisos() {
   es.addEventListener("tiempo", cargarTiempo);
   es.addEventListener("solar", cargarSolar);
   es.addEventListener("recargar", () => location.reload());
+  const id = (A.perfil && A.perfil.id) || PANTALLA;
+  if (id) es.addEventListener("probarsonido-" + id, () => window.TrigoSonido && TrigoSonido.probar(A.sonido, "Prueba de sonido de la pantalla " + ((A.perfil && A.perfil.nombre) || "") + "."));
   es.onerror = () => { $("aviso").style.display = "block"; };
 }
 
