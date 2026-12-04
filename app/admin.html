@@ -243,6 +243,13 @@
   .pt-diseno .di-mini { width: 96px; }
   .di-mini.parte i { font-size: .55rem; }
   @media (max-width: 900px) { .di-cuerpo { grid-template-columns: 1fr; } .di-previa-caja { position: static; } }
+  /* aspecto propio de cada pantalla y tablet */
+  .pt-aspecto { border: 1px dashed var(--borde); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+  .pt-aspecto > summary { cursor: pointer; font-weight: 700; display: flex; gap: 8px; align-items: center; }
+  .pt-aspecto > summary .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; }
+  .pt-aspecto > summary .muestra i { flex: 1; } .pt-aspecto > summary small { color: var(--suave); font-weight: 400; }
+  .pt-aspecto .fila { margin-top: 8px; } .pt-aspecto input[type=color] { width: 48px; height: 36px; padding: 2px; }
+  .pt-tablets { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-top: 10px; }
   /* sonido de guardias */
   .so-tabla { width: 100%; border-collapse: collapse; }
   .so-tabla th, .so-tabla td { padding: 10px 8px; border-bottom: 1px solid var(--borde); text-align: left; vertical-align: middle; }
@@ -1113,6 +1120,9 @@
         esa pantalla (aunque cambien la dirección), sin iniciar sesión, y <b>nunca recibirá datos que su pantalla no muestre</b>
         (por ejemplo, el hall nunca recibe las ausencias del profesorado).</p>
       <div class="pt-lista" id="pt-lista"></div>
+      <h3 style="margin-top:20px">📱 Tablets</h3>
+      <p class="ayuda">También se personalizan: título, tamaño de letra, un mensaje fijo arriba y sus colores. Se preparan con su código QR (Profesorado › Hoy).</p>
+      <div class="pt-tablets" id="pt-tablets"></div>
       <div class="acciones" style="margin-top:14px"><button class="primario" id="pt-guardar">Guardar las pantallas</button>
         <span class="ayuda" id="pt-estado"></span></div>
     </section>
@@ -1549,10 +1559,10 @@
     </section>
     <section style="margin-top:22px">
       <h2>Actualizaciones automáticas desde GitHub</h2>
-      <p class="ayuda">Publica cada paquete <code>.ttu</code> en las <b>Releases</b> de tu repositorio de GitHub
-        (<code>crear_actualizacion.py --github usuario/repositorio</code> lo hace solo). TrigoTV mira cada 6 horas; si hay una versión más nueva,
-        la descarga, <b>comprueba tu firma</b> y la instala sola a la hora elegida (y avisa por correo o Telegram si están configurados).
-        Necesita que este ordenador tenga salida a internet (a github.com).</p>
+      <p class="ayuda"><b>Vienen activadas:</b> TrigoTV mira cada 6 horas las <b>Releases</b> del repositorio (las publica
+        <code>herramientas\publicar.bat</code>); si hay una versión más nueva, la descarga, <b>comprueba la firma</b> y <b>la instala sola</b>
+        a la hora elegida. Antes hace una copia de seguridad; si no arrancase, vuelve sola a la anterior. Las pantallas y tablets se recargan
+        solas con la versión nueva. Avisa por correo o Telegram si están configurados. Necesita salida a internet (github.com).</p>
       <div class="fila" style="align-items:end">
         <button class="sw" role="switch" aria-checked="false" id="aa-activa"><i></i><span>Buscar actualizaciones en GitHub</span></button>
       </div>
@@ -1571,8 +1581,8 @@
         <button class="mini peligro" id="aa-borrar-token" hidden>Borrar el token guardado</button>
       </div>
       <div class="cp-actual" id="aa-estado" style="margin-top:10px"></div>
-      <p class="ayuda" style="margin-top:6px">La <b>primera</b> actualización nunca se instala sola: se confirma aquí para fijar la firma. Una versión que no arranca y
-        vuelve atrás no se vuelve a instalar sola.</p>
+      <p class="ayuda" style="margin-top:6px">Solo se instalan paquetes firmados con la clave del centro (viene con el programa). Si este servidor aún no la
+        conoce, la primera se confirma aquí una vez. Una versión que no arranca y vuelve atrás no se vuelve a instalar sola.</p>
     </section>
     <section style="margin-top:22px">
       <h2>Otras acciones</h2>
@@ -4032,6 +4042,7 @@ function pintarPantallas() {
       const ir = el("button", "mini", "Cambiar"); ir.type = "button"; ir.addEventListener("click", () => abrirPestana("avisos"));
       so.append(ir); t.append(so);
     }
+    t.append(bloqueAspecto(p.aspecto || (p.aspecto = {}), cambio, { letra: p.tipo === "pantalla", titulo: p.tipo === "pantalla" }));
     const lip = el("label", "campo", "IP del ordenador de esta pantalla"), ips = el("input");
     ips.value = (p.ips || []).join(", "); ips.placeholder = "por ejemplo 10.229.140.150 (vacío = cualquiera, con sesión)";
     ips.addEventListener("input", () => { p.ips = ips.value; cambio(); });
@@ -4047,6 +4058,66 @@ function pintarPantallas() {
     const borrar = el("button", "mini peligro", "Quitar"); borrar.addEventListener("click", () => { if (confirm(`¿Quitar la pantalla «${p.nombre}»?`)) { PT.pantallas.splice(i, 1); cambio(); pintarPantallas(); } });
     u.append(ab, bat, copiar, borrar);
     t.append(u); lista.append(t);
+  });
+  pintarTablets();
+}
+/* ---- aspecto propio (colores, letra, título) ---- */
+const AS_TEMAS = [["", "Como el resto del centro"], ["noche", "Noche (azul oscuro)"], ["trigo", "Trigo (dorado)"], ["verde", "Verde"], ["contraste", "Alto contraste"]];
+const AS_COLORES = { noche: ["#0f1720", "#17222e", "#f2b134"], trigo: ["#2b1d0e", "#3a2814", "#f5c542"], verde: ["#0d1c17", "#13271f", "#4fd39a"], contraste: ["#000000", "#111111", "#ffd400"] };
+const AS_CLAROS = { noche: ["#eef2f6", "#ffffff", "#d48a00"], trigo: ["#f7efe1", "#fffaf0", "#b7791f"], verde: ["#e9f5ef", "#ffffff", "#138a5a"], contraste: ["#ffffff", "#f0f0f0", "#0047b3"] };
+function bloqueAspecto(asp, cambio, opc) {
+  opc = opc || {};
+  const d = el("details", "pt-aspecto"), su = el("summary"), mu = el("span", "muestra"), txt = el("small");
+  const resumen = () => {
+    const propio = asp.tema || asp.modo || asp.acento || asp.letra || asp.titulo;
+    txt.textContent = propio ? [asp.tema && AS_TEMAS.find(x => x[0] === asp.tema)[1], asp.modo, asp.acento && "acento propio",
+      asp.letra && ("letra " + asp.letra + " %"), asp.titulo && ("«" + asp.titulo + "»")].filter(Boolean).join(" · ") : "como el resto del centro";
+    const pal = (asp.modo === "claro" ? AS_CLAROS : AS_COLORES)[asp.tema || "noche"];
+    mu.innerHTML = ""; [pal[0], pal[1], asp.acento || pal[2]].forEach(c => { const i = el("i"); i.style.background = c; mu.append(i); });
+  };
+  su.append("🎨 Colores y aspecto", mu, txt); d.append(su);
+  const fila = el("div", "fila");
+  const sel = (k, t, ops) => { const l = el("label", "campo", t), s2 = el("select"); ops.forEach(([v, x]) => { const o = el("option", null, x); o.value = v; s2.append(o); });
+    s2.value = asp[k] || ""; s2.addEventListener("change", () => { asp[k] = k === "letra" ? +s2.value : s2.value; resumen(); cambio(); }); l.append(s2); return l; };
+  fila.append(sel("tema", "Tema", AS_TEMAS), sel("modo", "Fondo", [["", "Como el centro"], ["oscuro", "Oscuro"], ["claro", "Claro"]]));
+  const la = el("label", "campo", "Color de acento"), fa = el("span"), col = el("input"), quitar = el("button", "mini", "Quitar");
+  fa.style.cssText = "display:flex;gap:8px;align-items:center"; quitar.style.width = "auto";
+  col.type = "color"; col.value = asp.acento || "#f2b134";
+  col.addEventListener("input", () => { asp.acento = col.value; resumen(); cambio(); });
+  quitar.type = "button"; quitar.addEventListener("click", () => { asp.acento = ""; resumen(); cambio(); });
+  fa.append(col, quitar); la.append(fa); fila.append(la);
+  if (opc.letra) fila.append(sel("letra", "Letra", [["", "Como el centro"], ["80", "Pequeña (80 %)"], ["90", "90 %"], ["100", "Normal (100 %)"], ["115", "Grande (115 %)"], ["130", "Muy grande (130 %)"], ["150", "Enorme (150 %)"]]));
+  d.append(fila);
+  if (opc.titulo) {
+    const lt = el("label", "campo", "Título de arriba (vacío = el nombre del centro)"), ti = el("input");
+    ti.maxLength = 60; ti.value = asp.titulo || ""; ti.addEventListener("input", () => { asp.titulo = ti.value; resumen(); cambio(); });
+    lt.append(ti); d.append(lt);
+  }
+  resumen();
+  return d;
+}
+function pintarTablets() {
+  const caja = $("pt-tablets"); if (!caja) return; caja.innerHTML = "";
+  PT.tablets = PT.tablets || {};
+  [["guardias", "📱", "Tablet de guardias", "/parte", "Sala de profesores: firmar y «Voy yo»"], ["huelga", "✊", "Tablet de huelga", "/huelga", "Solo los días de huelga"]].forEach(([k, ic, nombre, ruta, sub]) => {
+    const t = PT.tablets[k] = PT.tablets[k] || { titulo: nombre, letra: "normal", mensaje: "", aspecto: {} };
+    t.aspecto = t.aspecto || {};
+    const c = el("div", "pt-tarjeta"), cab = el("div", "pt-cab");
+    const cambio = () => { ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar"; };
+    cab.append(el("span", "ic", ic), el("b", null, nombre)); c.append(cab, el("div", "ayuda", sub));
+    const lt = el("label", "campo", "Título"), ti = el("input"); ti.maxLength = 50; ti.value = t.titulo;
+    ti.addEventListener("input", () => { t.titulo = ti.value; cambio(); }); lt.append(ti);
+    const ll = el("label", "campo", "Tamaño de la letra"), sl = el("select");
+    [["normal", "Normal"], ["grande", "Grande"], ["muy-grande", "Muy grande"]].forEach(([v, x]) => { const o = el("option", null, x); o.value = v; sl.append(o); });
+    sl.value = t.letra; sl.addEventListener("change", () => { t.letra = sl.value; cambio(); }); ll.append(sl);
+    const lm = el("label", "campo", "Mensaje fijo arriba (vacío = ninguno)"), me = el("input"); me.maxLength = 200; me.value = t.mensaje;
+    me.placeholder = k === "guardias" ? "por ejemplo «Si no puedes cubrir, avisa en jefatura (ext. 214)»" : "por ejemplo «Firma antes de las 9:00»";
+    me.addEventListener("input", () => { t.mensaje = me.value; cambio(); }); lm.append(me);
+    c.append(lt, ll, lm, bloqueAspecto(t.aspecto, cambio, {}));
+    const u = el("div", "pt-url"), ver = el("a", "boton mini", "Ver"); ver.href = ruta; ver.target = "_blank"; ver.rel = "noopener";
+    u.append(el("code", null, PT.base + ruta), ver); c.append(u);
+    if (k === "guardias") c.append(el("p", "ayuda", "Su sonido (pitido, voz y EXTREME) se elige en Profesorado › Parte y avisos."));
+    caja.append(c);
   });
 }
 /* ---- diseño por huecos ---- */
@@ -4213,7 +4284,7 @@ $("pt-anadir").addEventListener("click", () => {
   ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar"; pintarPantallas();
 });
 $("pt-guardar").addEventListener("click", async () => {
-  try { PT = await api("/api/pantallas", { pantallas: PT.pantallas }); ptSucio = false; $("pt-estado").textContent = ""; pintarPantallas();
+  try { PT = await api("/api/pantallas", { pantallas: PT.pantallas, tablets: PT.tablets }); ptSucio = false; $("pt-estado").textContent = ""; pintarPantallas();
         aviso("Pantallas guardadas. Se recargan solas en unos segundos."); }
   catch (e) { aviso(e.message, true); }
 });

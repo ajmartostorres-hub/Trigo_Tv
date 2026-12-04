@@ -435,6 +435,21 @@ solo manda la configuración de sonido a pantallas con guardias o parte.
 La **pantalla de jefatura** también se personaliza (Pantallas del centro › 🎨 Editar la pantalla): título,
 cabecera, dónde va «Faltan hoy», orden, «El resto del día», tamaño de letra, bandas de aviso y una cinta de texto.
 
+## Todas las pantallas y tablets se personalizan
+
+En **Configuración › Pantallas del centro** cada tarjeta tiene **🎨 Colores y aspecto**: tema, fondo claro u oscuro, color de
+acento, tamaño de letra y título propios («como el resto del centro» si no se toca). Debajo, **📱 Tablets**: la tablet de
+guardias y la de huelga tienen su título, tamaño de letra, un mensaje fijo arriba y sus colores (se guardan en
+`datos_centro/tablets.json`).
+
+## Actualizaciones automáticas (vienen activadas)
+
+El servidor mira cada 6 horas las Releases de `ajmartostorres-hub/Trigo_Tv` (las publica `herramientas\publicar.bat`), descarga
+la versión nueva, comprueba la firma y la instala sola a la hora elegida (22:00 por defecto; si estaba apagado, al encenderlo).
+Hace copia antes y, si no arranca, vuelve a la anterior. Las pantallas y tablets se recargan solas al ver la versión nueva.
+`publicar.bat` escribe `app/firma_oficial.py` con la clave **pública** de firma y el repositorio: así un servidor recién instalado
+ya la conoce y no pide confirmar la primera. Se puede cambiar o desactivar en Configuración › Actualizar programa.
+
 ## Puesta en marcha
 
 ```

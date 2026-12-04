@@ -81,6 +81,62 @@ def suena(perfil) -> bool:
     return bool(perfil) and (perfil["tipo"] == "parte" or bool(perfil.get("guardias")))
 
 
+# ---------------------------------------------------------------- aspecto propio de cada pantalla y tablet
+# "" = como el resto del centro (Configuración › Aspecto). Así cada pantalla puede tener su tema, claro u oscuro,
+# su color de acento y su tamaño de letra sin tocar las demás.
+TEMAS_ASPECTO = ("noche", "trigo", "verde", "contraste")
+RE_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+ASPECTO_DEFECTO = {"tema": "", "modo": "", "acento": "", "letra": 0, "titulo": ""}
+
+
+def limpiar_aspecto(a) -> dict:
+    a = a if isinstance(a, dict) else {}
+    try:
+        letra = int(a.get("letra") or 0)
+    except (TypeError, ValueError):
+        letra = 0
+    return {"tema": a.get("tema") if a.get("tema") in TEMAS_ASPECTO else "",
+            "modo": a.get("modo") if a.get("modo") in ("oscuro", "claro") else "",
+            "acento": a["acento"].lower() if isinstance(a.get("acento"), str) and RE_HEX.match(a["acento"]) else "",
+            "letra": max(70, min(160, letra)) if letra else 0,
+            "titulo": _texto(a.get("titulo"), 60)}
+
+
+def colores_con_aspecto(aspecto, base: dict) -> dict:
+    """{modo, colores} de una pantalla: los del centro cambiados por su aspecto propio."""
+    import contenido
+    asp = limpiar_aspecto(aspecto)
+    modo = asp["modo"] or base.get("modo", "oscuro")
+    if asp["tema"] or (asp["modo"] and asp["modo"] != base.get("modo")):
+        tema = asp["tema"] or (base.get("tema") if base.get("tema") in contenido.TEMAS else base.get("tema_base", "noche"))
+        colores = dict(contenido.TEMAS.get(tema, contenido.TEMAS["noche"])[modo])
+    else:
+        colores = dict(base.get("colores") or {})
+    if asp["acento"]:
+        colores["acento"] = asp["acento"]
+    return {"modo": modo, "colores": colores}
+
+
+# las tablets también se personalizan (no son «pantallas»: no van por IP, se preparan con su QR)
+TABLETS_DEFECTO = {
+    "guardias": {"titulo": "Parte de guardias", "letra": "normal", "mensaje": "", "aspecto": {}},
+    "huelga": {"titulo": "Firma de huelga", "letra": "normal", "mensaje": "", "aspecto": {}},
+}
+LETRAS_TABLET = ("normal", "grande", "muy-grande")
+
+
+def limpiar_tablets(t) -> dict:
+    t = t if isinstance(t, dict) else {}
+    out = {}
+    for k, d in TABLETS_DEFECTO.items():
+        v = t.get(k) if isinstance(t.get(k), dict) else {}
+        out[k] = {"titulo": _texto(v.get("titulo"), 50) or d["titulo"],
+                  "letra": v.get("letra") if v.get("letra") in LETRAS_TABLET else "normal",
+                  "mensaje": _texto(v.get("mensaje"), 200),
+                  "aspecto": limpiar_aspecto(v.get("aspecto"))}
+    return out
+
+
 # ---------------------------------------------------------------- pantalla de jefatura (tipo «parte»)
 VISTA_PARTE_DEFECTO = {"titulo": "Jefatura · Parte de guardias", "cabecera": "completa", "faltan": "izquierda",
                        "orden": "guardias-grupos", "resto_dia": True, "tamano": "normal", "banda_alerta": True,
@@ -210,6 +266,9 @@ def _limpiar(p: dict) -> dict:
         out["vista_parte"] = limpiar_vista_parte(p.get("vista_parte"))
     if suena(out):
         out["sonido"] = limpiar_sonido(p.get("sonido"))
+    asp = limpiar_aspecto(p.get("aspecto"))
+    if asp != ASPECTO_DEFECTO:
+        out["aspecto"] = asp
     return out
 
 
@@ -221,6 +280,26 @@ class Perfiles:
             self.lista = [_limpiar(p) for p in json.loads(ruta.read_text(encoding="utf-8"))]
         except Exception:
             self.lista = [_limpiar(p) for p in DEFECTO]
+        self.ruta_tablets = ruta.with_name("tablets.json")
+        try:
+            self.tablets = limpiar_tablets(json.loads(self.ruta_tablets.read_text(encoding="utf-8")))
+        except Exception:
+            self.tablets = limpiar_tablets(None)
+
+    def guardar_tablets(self, t):
+        nuevas = limpiar_tablets(t)
+        with self.lock:
+            self.tablets = nuevas
+            tmp = self.ruta_tablets.with_suffix(".tmp")
+            tmp.write_text(json.dumps(nuevas, ensure_ascii=False, indent=1), encoding="utf-8")
+            tmp.replace(self.ruta_tablets)
+        return nuevas
+
+    def tema(self, pedido: str, perfil, base: dict) -> dict:
+        """Colores para /datos/tema.json: los de la tablet o pantalla que lo pide (o los del centro)."""
+        if pedido in ("tablet-guardias", "tablet-huelga"):
+            return colores_con_aspecto(self.tablets[pedido.split("-")[1]]["aspecto"], base)
+        return colores_con_aspecto((perfil or {}).get("aspecto"), base)
 
     def guardar(self, lista):
         nueva = [_limpiar(p) for p in lista or []]
@@ -292,6 +371,15 @@ class Perfiles:
         """La apariencia general con lo que cambia este perfil."""
         a = dict(base)
         a.pop("sonido", None)
+        if perfil and perfil.get("aspecto"):
+            asp = perfil["aspecto"]
+            a.update(colores_con_aspecto(asp, base))
+            if asp["letra"]:
+                a["tamano_letra"] = asp["letra"]
+            if asp["titulo"]:
+                a["nombre"] = asp["titulo"]
+            if asp["tema"] or asp["modo"]:                     # los colores por sección eran para el tema del centro
+                a["secciones"] = {k: {"fondo": "", "acento": ""} for k in (base.get("secciones") or {})}
         if perfil and suena(perfil):
             a["sonido"] = perfil.get("sonido") or limpiar_sonido(None)
         if perfil and perfil["tipo"] == "parte":

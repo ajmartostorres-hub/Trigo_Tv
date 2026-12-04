@@ -108,7 +108,8 @@
     for (const [k, v] of Object.entries(MAPA)) if (esColor(t.colores[k])) r.setProperty(v, t.colores[k]);
     r.colorScheme = t.modo === "claro" ? "light" : "dark";
   }
-  fetch("/datos/tema.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(aplicar).catch(() => {});
+  window.cargarTema = () => fetch("/datos/tema.json" + location.search, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(aplicar).catch(() => {});
+  cargarTema();
 })();
 </script>
 </head>
@@ -291,12 +292,23 @@ function reloj() {
 reloj(); setInterval(reloj, 1000);
 setInterval(() => { if (P) pintar(); }, 30000);           // pasa sola a la hora siguiente
 setInterval(cargar, 60000);
+/* tras una actualización del servidor, la página se recarga sola (para coger el código nuevo) */
+let versionVista = null;
+function nuevaVersion(e) {
+  try {
+    const v = JSON.parse((e && e.data) || "{}").version;
+    if (v && versionVista && v !== versionVista) { setTimeout(() => location.reload(), 1500 + Math.random() * 6000); return true; }
+    if (v) versionVista = v;
+  } catch (x) {}
+  return false;
+}
 const listo = cargarApariencia(); listo.then(cargar); setInterval(cargarHuelga, 60000);
 if (window.EventSource && !PREVIA) {
   const es = new EventSource("sse");
-  ["parte", "guardias", "hola"].forEach(t => es.addEventListener(t, cargar));
+  ["parte", "guardias"].forEach(t => es.addEventListener(t, cargar));
+  es.addEventListener("hola", e => { if (!nuevaVersion(e)) cargar(); });
   es.addEventListener("huelga", cargarHuelga);
-  es.addEventListener("apariencia", cargarApariencia);
+  es.addEventListener("apariencia", () => { cargarApariencia(); cargarTema(); });
   es.addEventListener("recargar", () => location.reload());
   const probar = () => window.TrigoSonido && TrigoSonido.probar(SONIDO, "Prueba de sonido de la pantalla de jefatura.");
   listo.then(() => { if (PERFIL) es.addEventListener("probarsonido-" + PERFIL, probar); });

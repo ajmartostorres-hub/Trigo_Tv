@@ -103,6 +103,23 @@ def _git(*args, capturar=False):
                           capture_output=capturar)
 
 
+def escribir_firma_oficial(repo=""):
+    """firma_oficial.py viaja con el programa: los servidores nuevos ya conocen tu clave (pública) y tu repositorio,
+    así las actualizaciones de GitHub se instalan solas desde la primera. Solo se reescribe si cambia."""
+    import base64
+    from cryptography.hazmat.primitives import serialization
+    pub = base64.b64encode(clave_privada().public_key().public_bytes(serialization.Encoding.Raw,
+                                                                       serialization.PublicFormat.Raw)).decode()
+    ruta = AQUI / "firma_oficial.py"
+    antes = ruta.read_text(encoding="utf-8") if ruta.exists() else ""
+    repo = repo or repo_de_git() or (re.search(r'REPO = "([^"]*)"', antes) or [None, ""])[1]
+    texto = ('"""Clave PÚBLICA con la que se firman las actualizaciones de TrigoTV y repositorio de donde se descargan.\n'
+             'La escribe herramientas/crear_actualizacion (no la toques a mano). No es secreta: la privada no sale de tu PC."""\n'
+             f'CLAVE = "{pub}"\nREPO = "{repo}"\n')
+    if texto != antes:
+        ruta.write_text(texto, encoding="utf-8")
+
+
 def repo_de_git() -> str:
     """«usuario/repositorio» del remoto origin (https://github.com/usuario/repo.git o git@github.com:usuario/repo)."""
     r = _git("remote", "get-url", "origin", capturar=True)
@@ -161,6 +178,7 @@ def main():
     version = a.version or datetime.now().strftime("%Y.%m.%d.%H%M")
     if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,4})?", version):
         sys.exit("Versión no válida (tiene que ser como 2026.11.27 o 2026.11.27.1805)")
+    escribir_firma_oficial(a.github)
     archivos = sorted(p for p in AQUI.glob("*.py") if p.name not in NO_VAN) + [AQUI / n for n in OTROS]
     faltan = [p.name for p in archivos if not p.exists()]
     if faltan:

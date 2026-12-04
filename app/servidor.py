@@ -27,6 +27,7 @@ import email.utils
 import getpass
 import html
 import ipaddress
+import base64
 import json
 import logging
 import os
@@ -376,6 +377,38 @@ def guardar_config_claves(cambios: dict):
     guardar_json(ruta, datos)
 
 
+REPO_OFICIAL = "ajmartostorres-hub/Trigo_Tv"
+
+
+def preparar_actualizacion_auto(cfg):
+    """Para que las actualizaciones se instalen solas:
+    1. Fija la clave de firma que viene con el programa (firma_oficial.py, la escribe crear_actualizacion.py), así la
+       primera actualización de GitHub tampoco pide confirmación. Solo si aún no hay ninguna fijada: nunca la cambia.
+    2. Una sola vez, activa la búsqueda automática en el repositorio oficial con el modo «instalar». Si después
+       jefatura la desactiva en el panel, se respeta."""
+    try:
+        import firma_oficial
+        clave, repo = getattr(firma_oficial, "CLAVE", ""), getattr(firma_oficial, "REPO", "")
+    except ImportError:
+        clave, repo = "", ""
+    try:
+        prog = mod_actualizar.carpeta_programa()
+        fijada = prog / "clave_publica.txt"
+        if clave and not fijada.exists() and len(base64.b64decode(clave, validate=True)) == 32:
+            prog.mkdir(parents=True, exist_ok=True)
+            fijada.write_text(clave, encoding="utf-8")
+            log.info("Actualizaciones: fijada la clave de firma que trae el programa (%s)", mod_actualizar.huella_clave(clave))
+    except Exception:
+        log.exception("Actualizaciones: no se pudo fijar la clave de firma")
+    a = dict(cfg.get("actualizacion_auto") or {})
+    if not a.get("por_defecto_hecho"):
+        a = {**mod_actualizar.AUTO_DEFECTO, **a, "activa": True, "modo": "instalar", "por_defecto_hecho": True}
+        a["repo"] = a.get("repo") or repo or REPO_OFICIAL
+        cfg["actualizacion_auto"] = a
+        guardar_config_claves({"actualizacion_auto": a})
+        log.info("Actualizaciones: activada la instalación automática desde %s (a las %s)", a["repo"], a["hora"])
+
+
 def cambiar_intervalo(cfg, minutos: int):
     """Cambia cada cuánto se descarga la agenda y lo guarda en config.json (solo esa clave)."""
     if minutos not in INTERVALOS_RAICES:
@@ -645,7 +678,8 @@ class Manejador(BaseHTTPRequestHandler):
     def datos_pantallas(self) -> dict:
         ip = ip_local()
         base = f"{self.server.esquema}://{ip}:{self.cfg['puerto']}"
-        return {"pantallas": self.server.perfiles.lista, "base": base, "ip_servidor": ip, "tu_ip": self.ip()}
+        return {"pantallas": self.server.perfiles.lista, "tablets": self.server.perfiles.tablets, "base": base,
+                "ip_servidor": ip, "tu_ip": self.ip()}
 
     def ip(self) -> str:
         if self.cfg["detras_de_proxy_https"]:
@@ -912,9 +946,19 @@ class Manejador(BaseHTTPRequestHandler):
                 return self.json(200, {"noticias": [], "actualizado": ""})
             return self.json(200, self.noticias_combinadas())
 
-        if ruta == "/datos/tema.json":       # colores guardados: los usan también el inicio de sesión y la administración
-            a = self.server.apariencia.datos
-            return self.json(200, {"modo": a.get("modo", "oscuro"), "colores": a.get("colores", {})})
+        if ruta == "/datos/tema.json":       # colores: los del centro o los propios de esa pantalla o tablet
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            pedido = (q.get("pantalla") or [""])[0]
+            pf = self.perfil(rol) if rol else None
+            return self.json(200, self.server.perfiles.tema(pedido, pf, self.server.apariencia.datos))
+
+        if ruta == "/datos/tablet.json":     # título, letra y mensaje de la tablet de guardias o la de huelga
+            if not rol:
+                return self.json(401, {"error": "Sesión no iniciada"})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            cual = (q.get("cual") or ["guardias"])[0]
+            t = self.server.perfiles.tablets.get(cual if cual in ("guardias", "huelga") else "guardias")
+            return self.json(200, {k: t[k] for k in ("titulo", "letra", "mensaje")})
 
         if ruta == "/datos/tiempo.json":
             if not rol:
@@ -1498,9 +1542,12 @@ class Manejador(BaseHTTPRequestHandler):
         if ruta == "/api/pantallas":
             try:
                 self.server.perfiles.guardar(datos.get("pantallas"))
+                if isinstance(datos.get("tablets"), dict):
+                    self.server.perfiles.guardar_tablets(datos["tablets"])
             except ValueError as e:
                 return self.json(400, {"error": str(e)})
             log.info("%s ha cambiado las pantallas del centro", usuario)
+            avisador.enviar("tablets")
             avisador.enviar("recargar")
             return self.json(200, {"ok": True, **self.datos_pantallas()})
 
@@ -2019,7 +2066,8 @@ class Manejador(BaseHTTPRequestHandler):
         self.close_connection = True
         q = avisador.suscribir()
         try:
-            self.wfile.write(b"retry: 5000\nevent: hola\ndata: {}\n\n")
+            ver = mod_actualizar.en_uso()["version"] or VERSION    # las pantallas se recargan solas si cambia (actualización)
+            self.wfile.write(f"retry: 5000\nevent: hola\ndata: {json.dumps({'version': ver})}\n\n".encode())
             self.wfile.flush()
             while True:
                 try:
@@ -2161,7 +2209,8 @@ def arrancar(cfg, usuarios=None):
                                         al_alertar=lambda: (avisador.enviar("parte"), avisador.enviar("guardias")),
                                         centro=lambda: servidor.apariencia.datos.get("subtitulo") or "IES Felipe Trigo")
     servidor.solar.mover_clave_antigua()
-    # actualización automática desde GitHub (si se activa en Configuración › Actualizar programa)
+    # actualización automática desde GitHub: viene activada (se instala sola a la hora elegida)
+    preparar_actualizacion_auto(cfg)
     servidor.auto_act = mod_actualizar.Automatica(
         conf=lambda: cfg.get("actualizacion_auto") or {},
         guardar_conf=lambda c: (cfg.__setitem__("actualizacion_auto", c), guardar_config_claves({"actualizacion_auto": c})),

@@ -97,9 +97,30 @@
     if (esColor(c.acento)) r.setProperty("--sobre-acento", contraste(c.acento, "#1a1205") >= contraste(c.acento, "#ffffff") ? "#1a1205" : "#ffffff");
     r.colorScheme = t.modo === "claro" ? "light" : "dark";
   }
-  try { aplicar(JSON.parse(localStorage.getItem("trigotv-tema"))); } catch (e) {}
-  fetch("/datos/tema.json", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(t => { if (t) { aplicar(t); try { localStorage.setItem("trigotv-tema", JSON.stringify(t)); } catch (e) {} } }).catch(() => {});
+  const CLAVE = "trigotv-tema-tablet-huelga";
+  try { aplicar(JSON.parse(localStorage.getItem(CLAVE))); } catch (e) {}
+  /* colores propios de esta tablet (Configuración › Pantallas del centro › Tablets) */
+  window.cargarTema = () => fetch("/datos/tema.json?pantalla=tablet-huelga", { cache: "no-store" }).then(r => r.ok ? r.json() : null)
+    .then(t => { if (t) { aplicar(t); try { localStorage.setItem(CLAVE, JSON.stringify(t)); } catch (e) {} } }).catch(() => {});
+  cargarTema();
 })();
+/* título, tamaño de letra y mensaje propios de esta tablet */
+const BASE_LETRA = 18;
+window.cargarTablet = function () {
+  fetch("/datos/tablet.json?cual=huelga", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(t => {
+    if (!t) return;
+    const k = { grande: 1.15, "muy-grande": 1.3 }[t.letra] || 1;
+    document.documentElement.style.fontSize = (16 * k) + "px";
+    document.body.style.fontSize = (BASE_LETRA * k) + "px";
+    const h1 = document.querySelector("header h1"); if (h1 && t.titulo) h1.textContent = t.titulo;
+    document.title = "TrigoTV · " + (t.titulo || "");
+    let m = document.getElementById("mensaje-tablet");
+    if (!m) { m = document.createElement("div"); m.id = "mensaje-tablet"; m.setAttribute("role", "note");
+      m.style.cssText = "margin:10px 16px 0;padding:12px 16px;border-radius:12px;background:var(--panel-2);border-left:5px solid var(--acento);font-weight:600";
+      document.querySelector("header").after(m); }
+    m.textContent = t.mensaje || ""; m.hidden = !t.mensaje;
+  }).catch(() => {});
+};
 
 </script>
 </head>
@@ -349,7 +370,18 @@ function reloj() { const d = new Date(); $("hora").textContent = `${pad(d.getHou
   $("fecha").textContent = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); }
 reloj(); setInterval(reloj, 1000);
 cargar(); setInterval(cargar, 60000);
-if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("huelga", cargar); es.addEventListener("recargar", () => location.reload()); }
+/* tras una actualización del servidor, la página se recarga sola (para coger el código nuevo) */
+let versionVista = null;
+function nuevaVersion(e) {
+  try {
+    const v = JSON.parse((e && e.data) || "{}").version;
+    if (v && versionVista && v !== versionVista) { setTimeout(() => location.reload(), 1500 + Math.random() * 6000); return true; }
+    if (v) versionVista = v;
+  } catch (x) {}
+  return false;
+}
+cargarTablet();
+if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("huelga", cargar); es.addEventListener("recargar", () => location.reload()); es.addEventListener("hola", nuevaVersion); es.addEventListener("tablets", () => { cargarTema(); cargarTablet(); }); }
 </script>
 </body>
 </html>

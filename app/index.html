@@ -601,6 +601,16 @@ async function cargar(url) {
 }
 const sello = iso => iso ? "act. " + new Date(iso).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "";
 
+/* tras una actualización del servidor, la página se recarga sola (para coger el código nuevo) */
+let versionVista = null;
+function nuevaVersion(e) {
+  try {
+    const v = JSON.parse((e && e.data) || "{}").version;
+    if (v && versionVista && v !== versionVista) { setTimeout(() => location.reload(), 1500 + Math.random() * 6000); return true; }
+    if (v) versionVista = v;
+  } catch (x) {}
+  return false;
+}
 async function cargarApariencia() {
   try { const a = await cargar(CONFIG.urlApariencia); delete a.temas; a.sonido = a.sonido || null; aplicarApariencia(a); sonarGuardias(); } catch (e) {}
 }
@@ -1220,7 +1230,7 @@ function conectarAvisos() {
   if (!window.EventSource || VISTA_PREVIA) return;
   const es = new EventSource("sse");
   let reconexion = false;
-  es.addEventListener("hola", () => { $("aviso").style.display = "none"; if (reconexion) { cargarApariencia(); actualizarDatos(); cargarGuardias(); cargarTiempo(); cargarSolar(); } reconexion = true; });
+  es.addEventListener("hola", e => { if (nuevaVersion(e)) return; $("aviso").style.display = "none"; if (reconexion) { cargarApariencia(); actualizarDatos(); cargarGuardias(); cargarTiempo(); cargarSolar(); } reconexion = true; });
   es.addEventListener("eventos", actualizarDatos);
   es.addEventListener("noticias", actualizarDatos);
   es.addEventListener("apariencia", () => { cargarApariencia(); cargarGuardias(); });
