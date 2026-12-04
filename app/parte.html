@@ -124,6 +124,7 @@
     if (esColor(c.acento)) r.setProperty("--sobre-acento", contraste(c.acento, "#1a1205") >= contraste(c.acento, "#ffffff") ? "#1a1205" : "#ffffff");
     r.colorScheme = t.modo === "claro" ? "light" : "dark";
   }
+  window.aplicarTema = aplicar;
   const CLAVE = "trigotv-tema-tablet-guardias";
   try { aplicar(JSON.parse(localStorage.getItem(CLAVE))); } catch (e) {}
   /* colores propios de esta tablet (Configuración › Pantallas del centro › Tablets) */
@@ -133,8 +134,12 @@
 })();
 /* título, tamaño de letra y mensaje propios de esta tablet */
 const BASE_LETRA = 17;
+const PREVIA_TABLET = new URLSearchParams(location.search).get("vista") === "previa";
 window.cargarTablet = function () {
-  fetch("/datos/tablet.json?cual=guardias", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(t => {
+  if (PREVIA_TABLET && window.__tabletPrevia) return;          // en la vista previa manda el panel
+  fetch("/datos/tablet.json?cual=guardias", { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(t => { if (!window.__tabletPrevia) aplicarTablet(t); }).catch(() => {});
+};
+window.aplicarTablet = function (t) {
     if (!t) return;
     const k = { grande: 1.15, "muy-grande": 1.3 }[t.letra] || 1;
     document.documentElement.style.fontSize = (16 * k) + "px";
@@ -146,8 +151,17 @@ window.cargarTablet = function () {
       m.style.cssText = "margin:10px 16px 0;padding:12px 16px;border-radius:12px;background:var(--panel-2);border-left:5px solid var(--acento);font-weight:600";
       document.querySelector("header").after(m); }
     m.textContent = t.mensaje || ""; m.hidden = !t.mensaje;
-  }).catch(() => {});
 };
+/* vista previa desde el panel (Pantallas del centro › Tablets › Personalizar): cambios sin guardar */
+if (PREVIA_TABLET) {
+  addEventListener("message", e => {
+    if (e.origin !== location.origin || !e.data || e.data.tipo !== "tablet") return;
+    window.__tabletPrevia = true;
+    if (document.body) aplicarTablet(e.data.tablet);
+    if (e.data.tema) aplicarTema(e.data.tema);
+  });
+  addEventListener("load", () => { if (parent !== window) parent.postMessage({ tipo: "lista" }, location.origin); });
+}
 </script>
 </head>
 <body>
@@ -328,7 +342,7 @@ function pintarAlerta() {
 }
 /* sonido de guardias (lo elige jefatura en Guardias › Avisos): pitido, voz y «extreme» con el nombre de quien ha firmado */
 function sonar() {
-  if (!window.TrigoSonido) return;
+  if (!window.TrigoSonido || PREVIA_TABLET) return;
   const a = P.ajustes || {};
   TrigoSonido.configurar(a.sonido || { pitido: a.sonido_tablet !== false, voz: false, extreme: false, repetir: 0 });
   TrigoSonido.revisar(TrigoSonido.deParte(P));

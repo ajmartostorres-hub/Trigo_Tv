@@ -249,6 +249,13 @@
   .pt-aspecto > summary .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; }
   .pt-aspecto > summary .muestra i { flex: 1; } .pt-aspecto > summary small { color: var(--suave); font-weight: 400; }
   .pt-aspecto .fila { margin-top: 8px; } .pt-aspecto input[type=color] { width: 48px; height: 36px; padding: 2px; }
+  .pt-personalizar { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--borde); }
+  .pt-personalizar .fila-p { display: flex; gap: 10px; align-items: center; }
+  .pt-personalizar .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; flex: none; }
+  .pt-personalizar .muestra i { flex: 1; }
+  .pt-personalizar > button.primario { justify-self: start; font-size: 1.02rem; padding: 10px 16px; }
+  .di-caja .pt-aspecto { border-style: solid; }
+  .di-previa.tablet { aspect-ratio: 16 / 10; }
   .pt-tablets { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-top: 10px; }
   /* sonido de guardias */
   .so-tabla { width: 100%; border-collapse: collapse; }
@@ -1119,12 +1126,17 @@
         programa instalado; los demás únicamente abren el navegador. Si pones la <b>IP del ordenador</b> de una pantalla, ese ordenador verá siempre
         esa pantalla (aunque cambien la dirección), sin iniciar sesión, y <b>nunca recibirá datos que su pantalla no muestre</b>
         (por ejemplo, el hall nunca recibe las ausencias del profesorado).</p>
+      <p class="ayuda"><b>Todas se personalizan:</b> pulsa <b>🎨 Personalizar</b> en cada una (qué se ve y dónde, colores, letra, título…) y verás
+        el resultado al momento; al pulsar <b>Guardar</b> en el editor, la pantalla cambia sola en unos segundos.</p>
       <div class="pt-lista" id="pt-lista"></div>
-      <h3 style="margin-top:20px">📱 Tablets</h3>
-      <p class="ayuda">También se personalizan: título, tamaño de letra, un mensaje fijo arriba y sus colores. Se preparan con su código QR (Profesorado › Hoy).</p>
-      <div class="pt-tablets" id="pt-tablets"></div>
       <div class="acciones" style="margin-top:14px"><button class="primario" id="pt-guardar">Guardar las pantallas</button>
         <span class="ayuda" id="pt-estado"></span></div>
+    </section>
+    <section style="margin-top:22px">
+      <h2>📱 Tablets</h2>
+      <p class="ayuda">La tablet de guardias (sala de profesores) y la de huelga también se personalizan: título, tamaño de letra, un mensaje fijo arriba y
+        sus colores. Se preparan con su código QR (Profesorado › Hoy).</p>
+      <div class="pt-tablets" id="pt-tablets"></div>
     </section>
     <section style="margin-top:22px">
       <h2>Cómo poner en marcha cada ordenador</h2>
@@ -3990,7 +4002,7 @@ function pintarPantallas() {
         .forEach(([v, x]) => { const o = el("option", null, x); o.value = v; sd.append(o); });
       sd.value = p.diseno ? "huecos" : "clasico";
       sd.addEventListener("change", () => {
-        if (sd.value === "huecos") { p.diseno = JSON.parse(JSON.stringify(p._diseno_guardado || DI_DEFECTO)); cambio(); pintarPantallas(); editarDiseno(p); }
+        if (sd.value === "huecos") { sd.value = "clasico"; editarDiseno(p, p._diseno_guardado || clasicoADiseno(p)); }
         else { p._diseno_guardado = p.diseno; p.diseno = null; cambio(); pintarPantallas(); }
       });
       ld.append(sd); t.append(ld);
@@ -4001,9 +4013,8 @@ function pintarPantallas() {
       const txt = el("div", "ayuda");
       txt.textContent = p.diseno.huecos.map((h, k) => `${k + 1}: ${DI_NOMBRE[h.contenido] || "—"}`).join(" · ") +
         (p.diseno.cinta !== "no" ? ` · cinta: ${{ noticias: "titulares", eventos: "eventos", texto: "texto" }[p.diseno.cinta]}` : "");
-      const b = el("button", "primario", "🎨 Editar el diseño"); b.type = "button";
-      b.addEventListener("click", () => editarDiseno(p));
-      caja.append(txt, b); t.append(caja);
+      caja.append(txt); t.append(caja);
+      t.append(cajaPersonalizar(p, "Plantilla por huecos, cabecera, cinta, colores, letra y título.", () => editarDiseno(p)));
       const muestraG = p.diseno.guardias_banda !== "no" || p.diseno.huecos.some(h => h.contenido === "guardias");
       if (muestraG) {
         const l = el("label", "check"), c = el("input"); c.type = "checkbox"; c.checked = !!p.ausentes;
@@ -4017,11 +4028,13 @@ function pintarPantallas() {
       caja.append(miniParte(vp));
       caja.append(el("div", "ayuda", `«${vp.titulo}» · Faltan hoy: ${{ izquierda: "izquierda", derecha: "derecha", oculto: "no" }[vp.faltan]} · ` +
         `letra ${{ normal: "normal", grande: "grande", "muy-grande": "muy grande" }[vp.tamano]}${vp.cinta ? " · con cinta" : ""}`));
-      const b = el("button", "primario", "🎨 Editar la pantalla"); b.type = "button";
-      b.addEventListener("click", () => editarVistaParte(p));
-      caja.append(b); t.append(caja);
+      t.append(caja);
+      t.append(cajaPersonalizar(p, "Título, cabecera, dónde va «Faltan hoy», letra, avisos, cinta y colores.", () => editarVistaParte(p)));
     }
     if (p.tipo === "pantalla" && !p.diseno) {
+      const caja = cajaPersonalizar(p, "Diseño clásico: eventos y noticias en dos columnas" + (p.guardias ? " y las guardias abajo" : "") + ".",
+        () => editarDiseno(p, clasicoADiseno(p)));
+      t.append(caja);
       const ch = el("div", "pt-checks");
       [["noticias", "Noticias"], ["eventos", "Eventos"], ["guardias", "Guardias de ahora"], ["ausentes", "A quién se cubre (nombre del que falta)"]].forEach(([k, x]) => {
         const l = el("label", "check"), c = el("input"); c.type = "checkbox"; c.checked = !!p[k];
@@ -4042,7 +4055,6 @@ function pintarPantallas() {
       const ir = el("button", "mini", "Cambiar"); ir.type = "button"; ir.addEventListener("click", () => abrirPestana("avisos"));
       so.append(ir); t.append(so);
     }
-    t.append(bloqueAspecto(p.aspecto || (p.aspecto = {}), cambio, { letra: p.tipo === "pantalla", titulo: p.tipo === "pantalla" }));
     const lip = el("label", "campo", "IP del ordenador de esta pantalla"), ips = el("input");
     ips.value = (p.ips || []).join(", "); ips.placeholder = "por ejemplo 10.229.140.150 (vacío = cualquiera, con sesión)";
     ips.addEventListener("input", () => { p.ips = ips.value; cambio(); });
@@ -4061,6 +4073,42 @@ function pintarPantallas() {
   });
   pintarTablets();
 }
+/* ---- personalizar: la caja de cada tarjeta, colores en la vista previa ---- */
+function resumenAspecto(asp) {
+  asp = asp || {};
+  const propio = asp.tema || asp.modo || asp.acento || asp.letra || asp.titulo;
+  return propio ? [asp.tema && (AS_TEMAS.find(x => x[0] === asp.tema) || [])[1], asp.modo && "fondo " + asp.modo, asp.acento && "acento propio",
+    asp.letra && ("letra " + asp.letra + " %"), asp.titulo && ("«" + asp.titulo + "»")].filter(Boolean).join(" · ") : "como el resto del centro";
+}
+function muestraAspecto(asp) {
+  asp = asp || {};
+  const mu = el("span", "muestra"), pal = (asp.modo === "claro" ? AS_CLAROS : AS_COLORES)[asp.tema || "noche"];
+  [pal[0], pal[1], asp.acento || pal[2]].forEach(c => { const i = el("i"); i.style.background = c; mu.append(i); });
+  return mu;
+}
+function cajaPersonalizar(obj, texto, abrir, etiqueta) {
+  const c = el("div", "pt-personalizar"), f = el("div", "fila-p ayuda");
+  f.append(muestraAspecto(obj.aspecto), "Colores: " + resumenAspecto(obj.aspecto));
+  const b = el("button", "primario", etiqueta || "🎨 Personalizar esta pantalla"); b.type = "button"; b.addEventListener("click", abrir);
+  c.append(el("div", "ayuda", texto), f, b);
+  return c;
+}
+let _tpT = null;
+function temaPrevio(asp, fn) {          // colores de la vista previa sin guardar (los calcula el servidor igual que al guardar)
+  clearTimeout(_tpT);
+  _tpT = setTimeout(async () => { try { fn(await api("/api/pantallas", { accion: "vista_tema", aspecto: asp })); } catch (e) {} }, 180);
+}
+/* el diseño clásico pasado a huecos, para personalizarlo sin perder lo que había */
+function clasicoADiseno(p) {
+  const alternar = [p.tiempo === "alternar" || p.tiempo === "ambos" ? "tiempo" : "", p.solar === "alternar" ? "solar" : ""].filter(Boolean);
+  const huecos = [];
+  if (p.eventos !== false) huecos.push({ contenido: "eventos", estilo: "lista", titulo_visible: true });
+  if (p.noticias !== false) huecos.push({ contenido: "noticias", estilo: "lista", alternar, titulo_visible: true });
+  if (!huecos.length) huecos.push({ contenido: "eventos", estilo: "lista", titulo_visible: true });
+  if (huecos.length === 1) huecos.push({ contenido: "tiempo", titulo_visible: true });
+  return { plantilla: "dos-columnas", proporcion: 50, cabecera: "completa", cabecera_tiempo: p.tiempo === "cabecera" || p.tiempo === "ambos",
+           guardias_banda: p.guardias ? "abajo" : "no", cinta: "no", cinta_texto: "", cinta_velocidad: "normal", huecos };
+}
 /* ---- aspecto propio (colores, letra, título) ---- */
 const AS_TEMAS = [["", "Como el resto del centro"], ["noche", "Noche (azul oscuro)"], ["trigo", "Trigo (dorado)"], ["verde", "Verde"], ["contraste", "Alto contraste"]];
 const AS_COLORES = { noche: ["#0f1720", "#17222e", "#f2b134"], trigo: ["#2b1d0e", "#3a2814", "#f5c542"], verde: ["#0d1c17", "#13271f", "#4fd39a"], contraste: ["#000000", "#111111", "#ffd400"] };
@@ -4068,6 +4116,7 @@ const AS_CLAROS = { noche: ["#eef2f6", "#ffffff", "#d48a00"], trigo: ["#f7efe1",
 function bloqueAspecto(asp, cambio, opc) {
   opc = opc || {};
   const d = el("details", "pt-aspecto"), su = el("summary"), mu = el("span", "muestra"), txt = el("small");
+  if (opc.abierto) d.open = true;
   const resumen = () => {
     const propio = asp.tema || asp.modo || asp.acento || asp.letra || asp.titulo;
     txt.textContent = propio ? [asp.tema && AS_TEMAS.find(x => x[0] === asp.tema)[1], asp.modo, asp.acento && "acento propio",
@@ -4096,29 +4145,64 @@ function bloqueAspecto(asp, cambio, opc) {
   resumen();
   return d;
 }
+const TABLETS = [["guardias", "📱", "Tablet de guardias", "/parte", "Sala de profesores: firmar la guardia y «Voy yo»"],
+                 ["huelga", "✊", "Tablet de huelga", "/huelga", "Solo los días de huelga: quien no la secunda firma aquí"]];
 function pintarTablets() {
   const caja = $("pt-tablets"); if (!caja) return; caja.innerHTML = "";
   PT.tablets = PT.tablets || {};
-  [["guardias", "📱", "Tablet de guardias", "/parte", "Sala de profesores: firmar y «Voy yo»"], ["huelga", "✊", "Tablet de huelga", "/huelga", "Solo los días de huelga"]].forEach(([k, ic, nombre, ruta, sub]) => {
+  TABLETS.forEach(([k, ic, nombre, ruta, sub]) => {
     const t = PT.tablets[k] = PT.tablets[k] || { titulo: nombre, letra: "normal", mensaje: "", aspecto: {} };
     t.aspecto = t.aspecto || {};
     const c = el("div", "pt-tarjeta"), cab = el("div", "pt-cab");
-    const cambio = () => { ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar"; };
     cab.append(el("span", "ic", ic), el("b", null, nombre)); c.append(cab, el("div", "ayuda", sub));
-    const lt = el("label", "campo", "Título"), ti = el("input"); ti.maxLength = 50; ti.value = t.titulo;
-    ti.addEventListener("input", () => { t.titulo = ti.value; cambio(); }); lt.append(ti);
-    const ll = el("label", "campo", "Tamaño de la letra"), sl = el("select");
-    [["normal", "Normal"], ["grande", "Grande"], ["muy-grande", "Muy grande"]].forEach(([v, x]) => { const o = el("option", null, x); o.value = v; sl.append(o); });
-    sl.value = t.letra; sl.addEventListener("change", () => { t.letra = sl.value; cambio(); }); ll.append(sl);
-    const lm = el("label", "campo", "Mensaje fijo arriba (vacío = ninguno)"), me = el("input"); me.maxLength = 200; me.value = t.mensaje;
-    me.placeholder = k === "guardias" ? "por ejemplo «Si no puedes cubrir, avisa en jefatura (ext. 214)»" : "por ejemplo «Firma antes de las 9:00»";
-    me.addEventListener("input", () => { t.mensaje = me.value; cambio(); }); lm.append(me);
-    c.append(lt, ll, lm, bloqueAspecto(t.aspecto, cambio, {}));
+    const letra = { normal: "letra normal", grande: "letra grande", "muy-grande": "letra muy grande" }[t.letra] || "";
+    c.append(cajaPersonalizar(t, `«${t.titulo}» · ${letra}${t.mensaje ? " · mensaje: «" + t.mensaje + "»" : ""}`,
+      () => editarTablet(k, nombre, ruta), "🎨 Personalizar esta tablet"));
     const u = el("div", "pt-url"), ver = el("a", "boton mini", "Ver"); ver.href = ruta; ver.target = "_blank"; ver.rel = "noopener";
     u.append(el("code", null, PT.base + ruta), ver); c.append(u);
     if (k === "guardias") c.append(el("p", "ayuda", "Su sonido (pitido, voz y EXTREME) se elige en Profesorado › Parte y avisos."));
     caja.append(c);
   });
+}
+function editarTablet(k, nombre, ruta) {
+  const orig = PT.tablets[k], t = JSON.parse(JSON.stringify(orig));
+  const velo = el("div", "tq-velo"), c = el("div", "tq-caja di-caja");
+  c.append(el("h2", null, `🎨 Personalizar la ${nombre.toLowerCase()}`),
+           el("p", "ayuda", "Título, tamaño de letra, un mensaje fijo arriba y sus colores. A la derecha ves cómo queda. Al terminar, pulsa «Guardar»: la tablet cambia sola."));
+  const cuerpo = el("div", "di-cuerpo"), ctrl = el("div", "di-ctrl");
+  const pv = el("div", "di-previa-caja"), marco = el("div", "di-previa tablet"), ifr = el("iframe");
+  ifr.title = "Vista previa"; ifr.tabIndex = -1; ifr.src = ruta + "?vista=previa";
+  ifr.style.width = "1280px"; ifr.style.height = "800px";
+  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa con los datos de ahora: no se guarda nada hasta que pulses «Guardar»."));
+  const escalar = () => { ifr.style.transform = `scale(${marco.clientWidth / 1280})`; };
+  let tema = null;
+  const enviar = () => { try { ifr.contentWindow.postMessage({ tipo: "tablet", tablet: t, tema }, location.origin); } catch (e) {} };
+  const enviarTema = () => temaPrevio(t.aspecto, x => { tema = x; enviar(); });
+  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") enviarTema(); };
+  addEventListener("message", alMensaje);
+  ifr.addEventListener("load", () => { escalar(); setTimeout(enviarTema, 700); });
+  const ro = new ResizeObserver(escalar); ro.observe(marco);
+  const cerrar = () => { removeEventListener("message", alMensaje); ro.disconnect(); velo.remove(); };
+  const campo = (txt, nodo) => { const l = el("label", "campo", txt); l.append(nodo); return l; };
+  const ti = el("input"); ti.maxLength = 50; ti.value = t.titulo; ti.addEventListener("input", () => { t.titulo = ti.value; enviar(); });
+  const sl = el("select"); [["normal", "Normal"], ["grande", "Grande"], ["muy-grande", "Muy grande"]].forEach(([v, x]) => { const o = el("option", null, x); o.value = v; sl.append(o); });
+  sl.value = t.letra; sl.addEventListener("change", () => { t.letra = sl.value; enviar(); });
+  const me = el("input"); me.maxLength = 200; me.value = t.mensaje;
+  me.placeholder = k === "guardias" ? "por ejemplo «Si no puedes cubrir, avisa en jefatura (ext. 214)»" : "por ejemplo «Firma antes de las 9:00»";
+  me.addEventListener("input", () => { t.mensaje = me.value; enviar(); });
+  ctrl.append(el("h3", null, "1. Arriba"), campo("Título", ti), campo("Mensaje fijo arriba (vacío = ninguno)", me),
+              el("h3", null, "2. Letra"), campo("Tamaño de la letra", sl),
+              el("h3", null, "3. Colores"), bloqueAspecto(t.aspecto, enviarTema, { abierto: true }));
+  cuerpo.append(ctrl, pv); c.append(cuerpo);
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Guardar"), no = el("button", null, "Cancelar");
+  ok.addEventListener("click", async () => {
+    t.titulo = t.titulo.trim() || nombre;
+    PT.tablets[k] = t;
+    if (await guardarPantallas()) cerrar(); else PT.tablets[k] = orig;
+  });
+  no.addEventListener("click", cerrar);
+  acc.append(ok, no); c.append(acc);
+  velo.append(c); document.body.append(velo);
 }
 /* ---- diseño por huecos ---- */
 const DI_PLANTILLAS = {
@@ -4157,20 +4241,21 @@ function diLoQueMuestra(d) {                        // igual que en el servidor 
            solar_mostrar: alt.includes("solar") ? "alternar" : "oculto", noticias_modo: nh ? (nh.estilo || "lista") : "lista",
            guardias_posicion: cont.has("guardias") ? "hueco" : d.guardias_banda !== "no" ? d.guardias_banda : "oculta" };
 }
-function editarDiseno(p) {
-  const d = JSON.parse(JSON.stringify(p.diseno || DI_DEFECTO));
+function editarDiseno(p, inicial) {
+  const d = JSON.parse(JSON.stringify(inicial || p.diseno || DI_DEFECTO)), asp = JSON.parse(JSON.stringify(p.aspecto || {}));
   const velo = el("div", "tq-velo"), c = el("div", "tq-caja di-caja");
-  c.append(el("h2", null, `🎨 Diseño de la pantalla «${p.nombre}»`),
-           el("p", "ayuda", "Elige la plantilla y qué va en cada hueco. A la derecha ves cómo queda con los datos de ahora. Al terminar, pulsa «Aplicar» y luego «Guardar las pantallas»."));
+  c.append(el("h2", null, `🎨 Personalizar la pantalla «${p.nombre}»`),
+           el("p", "ayuda", "Elige la plantilla, qué va en cada hueco, la cabecera, la cinta y los colores. A la derecha ves cómo queda con los datos de ahora. Al terminar, pulsa «Guardar»."));
   const cuerpo = el("div", "di-cuerpo"), ctrl = el("div", "di-ctrl");
   const pv = el("div", "di-previa-caja"), marco = el("div", "di-previa"), ifr = el("iframe");
   ifr.title = "Vista previa"; ifr.tabIndex = -1; ifr.src = `/?pantalla=${encodeURIComponent(p.id)}&vista=previa`;
-  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa: no se guarda nada hasta que pulses «Guardar las pantallas»."));
+  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa: no se guarda nada hasta que pulses «Guardar»."));
   const escalar = () => { ifr.style.transform = `scale(${marco.clientWidth / 1920})`; };
   const enviar = () => { try { ifr.contentWindow.postMessage({ tipo: "diseno", diseno: d, extra: diLoQueMuestra(d) }, location.origin); } catch (e) {} };
-  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") enviar(); };
+  const enviarTema = () => temaPrevio(asp, t => { try { ifr.contentWindow.postMessage({ tipo: "apariencia", apariencia: t }, location.origin); } catch (e) {} });
+  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") { enviar(); enviarTema(); } };
   addEventListener("message", alMensaje);
-  ifr.addEventListener("load", () => { escalar(); setTimeout(enviar, 700); });
+  ifr.addEventListener("load", () => { escalar(); setTimeout(() => { enviar(); enviarTema(); }, 700); });
   const ro = new ResizeObserver(escalar); ro.observe(marco);
   const cerrar = () => { removeEventListener("message", alMensaje); ro.disconnect(); velo.remove(); };
   const opciones = (sel, ops, valor) => { sel.innerHTML = ""; ops.forEach(([v, x, dis]) => { const o = el("option", null, x); o.value = v; o.disabled = !!dis; sel.append(o); }); sel.value = valor; };
@@ -4261,16 +4346,18 @@ function editarDiseno(p) {
       sv.addEventListener("change", () => { d.cinta_velocidad = sv.value; enviar(); });
       ctrl.append(campo("Velocidad de la cinta", sv));
     }
+    ctrl.append(el("h3", null, "4. Colores, letra y título"), bloqueAspecto(asp, enviarTema, { letra: true, titulo: true, abierto: true }));
   }
   pintar();
   cuerpo.append(ctrl, pv); c.append(cuerpo);
-  const acc = el("div", "acciones"), ok = el("button", "primario", "Aplicar"), no = el("button", null, "Cancelar");
-  ok.addEventListener("click", () => {
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Guardar"), no = el("button", null, "Cancelar");
+  ok.addEventListener("click", async () => {
     const vacio = d.huecos.findIndex(h => h.contenido === "texto" && !(h.titulo || "").trim() && !(h.texto || "").trim());
     if (vacio >= 0) return aviso(`El hueco ${vacio + 1} es de texto: escribe el título o el texto`, true);
     if (d.cinta === "texto" && !(d.cinta_texto || "").trim()) return aviso("Escribe el texto de la cinta (o quita la cinta)", true);
-    p.diseno = d; ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar · pulsa «Guardar las pantallas»";
-    cerrar(); pintarPantallas(); aviso("Diseño aplicado. Pulsa «Guardar las pantallas» para que lo vea la pantalla.");
+    const antes = [p.diseno, p.aspecto];
+    p.diseno = d; p.aspecto = asp; ptSucio = true;
+    if (await guardarPantallas()) cerrar(); else { [p.diseno, p.aspecto] = antes; }
   });
   no.addEventListener("click", cerrar);
   acc.append(ok, no); c.append(acc);
@@ -4280,14 +4367,17 @@ $("pt-anadir").addEventListener("click", () => {
   const nombre = prompt("Nombre de la nueva pantalla (por ejemplo «Biblioteca»):"); if (!nombre) return;
   let id = nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "pantalla";
   while (PT.pantallas.some(p => p.id === id)) id = (id + "-2").slice(-24);
-  PT.pantallas.push({ id, nombre, tipo: "pantalla", ips: [], guardias: false, ausentes: false, eventos: true, noticias: true, tiempo: "alternar", solar: "alternar" });
-  ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar"; pintarPantallas();
+  const nueva = { id, nombre, tipo: "pantalla", ips: [], guardias: false, ausentes: false, eventos: true, noticias: true, tiempo: "alternar", solar: "alternar",
+    diseno: JSON.parse(JSON.stringify(DI_DEFECTO)), aspecto: {} };
+  PT.pantallas.push(nueva);
+  ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar"; pintarPantallas(); editarDiseno(nueva);
 });
-$("pt-guardar").addEventListener("click", async () => {
+async function guardarPantallas() {
   try { PT = await api("/api/pantallas", { pantallas: PT.pantallas, tablets: PT.tablets }); ptSucio = false; $("pt-estado").textContent = ""; pintarPantallas();
-        aviso("Pantallas guardadas. Se recargan solas en unos segundos."); }
-  catch (e) { aviso(e.message, true); }
-});
+        aviso("Guardado. La pantalla cambia sola en unos segundos."); return true; }
+  catch (e) { aviso(e.message, true); return false; }
+}
+$("pt-guardar").addEventListener("click", guardarPantallas);
 
 /* =================== sonido de guardias =================== */
 let SO = null, soSucio = false;
@@ -4369,19 +4459,20 @@ function miniParte(v) {
   return m;
 }
 function editarVistaParte(p) {
-  const v = { ...VP_DEFECTO, ...(p.vista_parte || {}) };
+  const v = { ...VP_DEFECTO, ...(p.vista_parte || {}) }, asp = JSON.parse(JSON.stringify(p.aspecto || {}));
   const velo = el("div", "tq-velo"), c = el("div", "tq-caja di-caja");
-  c.append(el("h2", null, `🎨 Pantalla de jefatura «${p.nombre}»`),
-           el("p", "ayuda", "Elige qué se ve y dónde. A la derecha ves cómo queda con el parte de hoy. Al terminar, pulsa «Aplicar» y luego «Guardar las pantallas»."));
+  c.append(el("h2", null, `🎨 Personalizar la pantalla «${p.nombre}»`),
+           el("p", "ayuda", "Elige qué se ve y dónde, y sus colores. A la derecha ves cómo queda con el parte de hoy. Al terminar, pulsa «Guardar»."));
   const cuerpo = el("div", "di-cuerpo"), ctrl = el("div", "di-ctrl");
   const pv = el("div", "di-previa-caja"), marco = el("div", "di-previa"), ifr = el("iframe");
   ifr.title = "Vista previa"; ifr.tabIndex = -1; ifr.src = `/?pantalla=${encodeURIComponent(p.id)}&vista=previa`;
-  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa: no se guarda nada hasta que pulses «Guardar las pantallas»."));
+  marco.append(ifr); pv.append(marco, el("p", "ayuda", "Vista previa: no se guarda nada hasta que pulses «Guardar»."));
   const escalar = () => { ifr.style.transform = `scale(${marco.clientWidth / 1920})`; };
   const enviar = () => { try { ifr.contentWindow.postMessage({ tipo: "vista_parte", vista: v }, location.origin); } catch (e) {} };
-  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") enviar(); };
+  const enviarTema = () => temaPrevio(asp, t => { try { ifr.contentWindow.postMessage({ tipo: "tema", tema: t }, location.origin); } catch (e) {} });
+  const alMensaje = e => { if (e.source === ifr.contentWindow && e.data && e.data.tipo === "lista") { enviar(); enviarTema(); } };
   addEventListener("message", alMensaje);
-  ifr.addEventListener("load", () => { escalar(); setTimeout(enviar, 700); });
+  ifr.addEventListener("load", () => { escalar(); setTimeout(() => { enviar(); enviarTema(); }, 700); });
   const ro = new ResizeObserver(escalar); ro.observe(marco);
   const cerrar = () => { removeEventListener("message", alMensaje); ro.disconnect(); velo.remove(); };
   const campo = (txt, nodo) => { const l = el("label", "campo", txt); l.append(nodo); return l; };
@@ -4404,13 +4495,15 @@ function editarVistaParte(p) {
   ci.addEventListener("input", () => { v.cinta = ci.value; enviar(); });
   ctrl.append(campo("Cinta que pasa abajo (texto propio)", ci),
     campo("Velocidad de la cinta", sel("cinta_velocidad", [["lenta", "Lenta"], ["normal", "Normal"], ["rapida", "Rápida"]])),
-    el("p", "ayuda", "El sonido de esta pantalla (pitido, voz y EXTREME) se elige en Guardias › Parte y avisos › Sonido de guardias."));
+    el("h3", null, "4. Colores"), bloqueAspecto(asp, enviarTema, { abierto: true }),
+    el("p", "ayuda", "El sonido de esta pantalla (pitido, voz y EXTREME) se elige en Profesorado › Parte y avisos › Sonido de guardias."));
   cuerpo.append(ctrl, pv); c.append(cuerpo);
-  const acc = el("div", "acciones"), ok = el("button", "primario", "Aplicar"), no = el("button", null, "Cancelar");
-  ok.addEventListener("click", () => {
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Guardar"), no = el("button", null, "Cancelar");
+  ok.addEventListener("click", async () => {
     v.titulo = v.titulo.trim() || VP_DEFECTO.titulo;
-    p.vista_parte = v; ptSucio = true; $("pt-estado").textContent = "Hay cambios sin guardar · pulsa «Guardar las pantallas»";
-    cerrar(); pintarPantallas(); aviso("Aplicado. Pulsa «Guardar las pantallas» para que lo vea la pantalla de jefatura.");
+    const antes = [p.vista_parte, p.aspecto];
+    p.vista_parte = v; p.aspecto = asp; ptSucio = true;
+    if (await guardarPantallas()) cerrar(); else { [p.vista_parte, p.aspecto] = antes; }
   });
   no.addEventListener("click", cerrar);
   acc.append(ok, no); c.append(acc);

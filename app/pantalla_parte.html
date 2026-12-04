@@ -108,6 +108,7 @@
     for (const [k, v] of Object.entries(MAPA)) if (esColor(t.colores[k])) r.setProperty(v, t.colores[k]);
     r.colorScheme = t.modo === "claro" ? "light" : "dark";
   }
+  window.aplicarTema = aplicar;
   window.cargarTema = () => fetch("/datos/tema.json" + location.search, { cache: "no-store" }).then(r => r.ok ? r.json() : null).then(aplicar).catch(() => {});
   cargarTema();
 })();
@@ -318,6 +319,7 @@ if (PREVIA) {
   addEventListener("message", e => {
     if (e.origin !== location.origin || !e.data) return;
     if (e.data.tipo === "vista_parte") aplicarVista(e.data.vista || {});
+    if (e.data.tipo === "tema" && e.data.tema) aplicarTema(e.data.tema);
   });
   if (parent !== window) setTimeout(() => parent.postMessage({ tipo: "lista" }, location.origin), 300);
 }

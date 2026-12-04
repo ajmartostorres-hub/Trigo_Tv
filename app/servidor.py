@@ -1532,6 +1532,11 @@ class Manejador(BaseHTTPRequestHandler):
             avisador.enviar("parte")
             return self.json(200, {"ok": True, **self.datos_pantallas()})
 
+        if ruta == "/api/pantallas" and datos.get("accion") == "vista_tema":     # vista previa de colores sin guardar
+            asp = mod_perfiles.limpiar_aspecto(datos.get("aspecto"))
+            a = mod_perfiles.Perfiles.apariencia({"tipo": "vista", "aspecto": asp}, self.server.apariencia.datos)
+            return self.json(200, {k: a.get(k) for k in ("modo", "colores", "tamano_letra", "nombre", "secciones")})
+
         if ruta == "/api/pantallas" and datos.get("accion") == "probar_sonido":
             pid = str(datos.get("id") or "")
             if pid != "tablet" and not mod_perfiles.suena(self.server.perfiles.obtener(pid)):
