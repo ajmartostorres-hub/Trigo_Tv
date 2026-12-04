@@ -3,6 +3,11 @@ Avisos del parte de guardias y envío del informe mensual.
 
 - Grupos sin cubrir: cuando una hora lleva «aviso_minutos» empezada y algún grupo sigue sin profesor, se avisa
   una sola vez por grupo a jefatura por correo y/o Telegram (además, la tablet y las pantallas lo resaltan).
+- Avisos al profesor de guardia (en privado, por un chat de Teams y/o por correo): si a los X minutos de empezar su
+  guardia no ha firmado, y si un grupo sigue sin profesor (a quien ha firmado y está libre; si no hay, a todos los
+  de guardia de esa hora). Cada profesor necesita su correo (Profesorado › Profesores). Teams va por un flujo de
+  trabajo de Power Automate («Workflows»): TrigoTV le manda {destinatario, asunto, texto, html} y el flujo lo
+  publica en el chat de ese profesor. Opcional: otro flujo para avisar también a jefatura en un canal de Teams.
 - Informe mensual: el día elegido (por defecto el 1) a partir de la hora elegida se envía el informe del mes
   anterior a los destinatarios. Siempre se guarda una copia en datos/informes/AAAA-MM.html.
 
@@ -16,6 +21,7 @@ import smtplib
 import ssl
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
@@ -30,11 +36,14 @@ DEFECTO = {
     "correo": {"activo": False, "servidor": "", "puerto": 587, "seguridad": "starttls", "usuario": "", "remitente": "",
                "destinatarios": []},
     "telegram": {"activo": False, "chat_id": ""},
+    "teams": {"activo": False},                                    # canal de Teams de jefatura (como el correo o Telegram)
+    "personales": {"activo": False, "sin_firmar": True, "grupo_solo": True, "minutos_firma": 5, "por_teams": True, "por_correo": False},
     "grupos_sin_cubrir": True,
     "informe": {"activo": False, "dia": 1, "hora": "08:00"},
 }
 RE_CORREO = re.compile(r"^[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+$")
 TELEGRAM_API = "https://api.telegram.org"          # se puede cambiar en las pruebas
+RE_URL_FLUJO = re.compile(r"^(https://[A-Za-z0-9.-]+|http://(127\.0\.0\.1|localhost))(:\d+)?/[^\s]{10,2000}$")   # http solo en local (pruebas)
 
 
 class Avisos:
@@ -45,7 +54,7 @@ class Avisos:
         self.ruta_claves = carpeta / "avisos_claves.json"
         self.ruta_estado = self.dir_informes / "enviados.json"
         self.historial = []                         # últimos envíos (para el panel)
-        self._reintento_g = self._reintento_i = 0.0
+        self._reintento_g = self._reintento_i = self._reintento_p = 0.0
         self._alertas_vistas = set()
         self._keyring = None
         try:
@@ -105,7 +114,10 @@ class Avisos:
 
     def para_panel(self) -> dict:
         c = self.conf()
+        con, total = (self.parte.cuantos_con_correo() if hasattr(self.parte, "cuantos_con_correo") else (0, 0))
         return {**c, "tiene_clave_correo": bool(self._secreto("correo")), "tiene_token_telegram": bool(self._secreto("telegram")),
+                "tiene_flujo_personal": bool(self._secreto("teams_personal")), "tiene_flujo_canal": bool(self._secreto("teams_canal")),
+                "profesores_con_correo": con, "profesores_total": total,
                 "almacen": "almacén de claves de Windows" if self._keyring else "archivo avisos_claves.json",
                 "historial": self.historial[-20:][::-1], "informes": self.informes_guardados()}
 
@@ -164,6 +176,38 @@ class Avisos:
                 self._guardar_secreto("telegram", "")
             if n["activo"] and not n["chat_id"]:
                 raise ValueError("Para activar Telegram hace falta el chat")
+        tm = d.get("teams") or {}
+        if tm:
+            if tm.get("url_canal"):
+                self._guardar_secreto("teams_canal", self._url_flujo(tm["url_canal"]))
+            if tm.get("borrar_canal"):
+                self._guardar_secreto("teams_canal", "")
+            if tm.get("url_personal"):
+                self._guardar_secreto("teams_personal", self._url_flujo(tm["url_personal"]))
+            if tm.get("borrar_personal"):
+                self._guardar_secreto("teams_personal", "")
+            if "activo" in tm:
+                c["teams"]["activo"] = bool(tm["activo"])
+            if c["teams"]["activo"] and not self._secreto("teams_canal"):
+                raise ValueError("Para avisar a jefatura por Teams, pega la dirección del flujo del canal")
+        pe = d.get("personales") or {}
+        if pe:
+            n = c["personales"]
+            for k in ("activo", "sin_firmar", "grupo_solo", "por_teams", "por_correo"):
+                if k in pe:
+                    n[k] = bool(pe[k])
+            if "minutos_firma" in pe:
+                try:
+                    n["minutos_firma"] = max(0, min(50, int(pe["minutos_firma"])))
+                except (TypeError, ValueError):
+                    raise ValueError("Minutos no válidos")
+            if n["activo"]:
+                if not (n["por_teams"] or n["por_correo"]):
+                    raise ValueError("Elige cómo avisar al profesor: por Teams, por correo o los dos")
+                if n["por_teams"] and not self._secreto("teams_personal"):
+                    raise ValueError("Para avisar por Teams, pega la dirección del flujo de los chats privados")
+                if n["por_correo"] and not c["correo"]["servidor"]:
+                    raise ValueError("Para avisar por correo, configura antes el servidor de correo (arriba)")
         if "grupos_sin_cubrir" in d:
             c["grupos_sin_cubrir"] = bool(d["grupos_sin_cubrir"])
         inf = d.get("informe") or {}
@@ -191,11 +235,37 @@ class Avisos:
         self.historial = self.historial[-50:]
         (log.info if ok else log.warning)("Avisos: %s %s %s", que, "enviado" if ok else "NO enviado:", detalle)
 
-    def _correo(self, asunto, texto, html=None, adjuntos=()):
+    @staticmethod
+    def _url_flujo(url) -> str:
+        url = str(url or "").strip()
+        if not RE_URL_FLUJO.match(url):
+            raise ValueError("La dirección del flujo de Teams no es válida: copia la «URL de HTTP POST» completa (empieza por https://)")
+        return url
+
+    def _teams(self, url, asunto, texto, destinatario=""):
+        """Manda el aviso al flujo de Power Automate (Workflows). Lleva el texto suelto (para el flujo de chats privados)
+        y además como tarjeta adaptable (lo que espera la plantilla «Publicar en un canal cuando se recibe una solicitud de webhook»)."""
+        import html as _h
+        cuerpo_html = f"<b>{_h.escape(asunto)}</b><br>" + "<br>".join(_h.escape(l) for l in texto.splitlines())
+        tarjeta = {"type": "AdaptiveCard", "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", "version": "1.4",
+                   "body": [{"type": "TextBlock", "text": asunto, "weight": "Bolder", "size": "Medium", "wrap": True},
+                            {"type": "TextBlock", "text": texto, "wrap": True}]}
+        datos = json.dumps({"type": "message", "destinatario": destinatario, "asunto": asunto, "texto": texto, "html": cuerpo_html,
+                            "attachments": [{"contentType": "application/vnd.microsoft.card.adaptive", "contentUrl": None, "content": tarjeta}]},
+                           ensure_ascii=False).encode("utf-8")
+        req = urllib.request.Request(url, data=datos, headers={"Content-Type": "application/json", "User-Agent": "TrigoTV"})
+        try:
+            with urllib.request.urlopen(req, timeout=25) as r:
+                if not 200 <= r.status < 300:
+                    raise ValueError(f"Teams respondió {r.status}")
+        except urllib.error.HTTPError as e:
+            raise ValueError(f"Teams respondió {e.code}: {e.read(300).decode('utf-8', 'replace')}")
+
+    def _correo(self, asunto, texto, html=None, adjuntos=(), para=None):
         c = self.conf()["correo"]
         m = EmailMessage()
         m["Subject"], m["From"] = asunto, c["remitente"] or c["usuario"]
-        m["To"] = ", ".join(c["destinatarios"])
+        m["To"] = para or ", ".join(c["destinatarios"])
         m.set_content(texto)
         if html:
             m.add_alternative(html, subtype="html")
@@ -241,10 +311,16 @@ class Avisos:
                 out.append(("telegram", True, ""))
             except Exception as e:
                 out.append(("telegram", False, e))
+        if c["teams"]["activo"] and not solo_correo and self._secreto("teams_canal"):
+            try:
+                self._teams(self._secreto("teams_canal"), asunto, texto)
+                out.append(("Teams", True, ""))
+            except Exception as e:
+                out.append(("Teams", False, e))
         for canal, ok, det in out:
             self._anotar(f"{asunto} ({canal})", ok, det)
         if not out:
-            self._anotar(asunto, False, "no hay ningún canal activo (correo o Telegram)")
+            self._anotar(asunto, False, "no hay ningún canal activo (correo, Telegram o Teams)")
         return out
 
     def probar(self) -> list:
@@ -259,7 +335,7 @@ class Avisos:
             self._alertas_vistas |= ids
             self.al_alertar()
         c = self.conf()
-        if not pend or not c["grupos_sin_cubrir"] or not (c["correo"]["activo"] or c["telegram"]["activo"]):
+        if not pend or not c["grupos_sin_cubrir"] or not (c["correo"]["activo"] or c["telegram"]["activo"] or c["teams"]["activo"]):
             return
         if time.time() < self._reintento_g:
             return
@@ -277,6 +353,74 @@ class Avisos:
             self.parte.marcar_avisados(ids)
         else:
             self._reintento_g = time.time() + 300      # si falla, se reintenta a los 5 minutos
+
+    # ------------------------------------------------------------ avisos al profesor de guardia
+    def _mensaje_personal(self, a) -> tuple:
+        nombre = a["nombre"].split(",")[-1].strip().split(" ")[0] if a["nombre"] else ""
+        hora = f"{a['franja']} ({a['inicio']}–{a['fin']})"
+        if a["tipo"] == "sin_firmar":
+            lugar = f" ({a['lugar']})" if a.get("lugar") else ""
+            return (f"🕐 Tienes guardia de {a['franja']} ({a['inicio']}) y no has firmado",
+                    f"Hola, {nombre}: tienes guardia de {hora}{lugar} y todavía no has firmado.\n"
+                    "Firma en la tablet de la sala de profesores. Si no puedes hacerla, avisa a jefatura.")
+        aula = lambda x: (" · aula " + x if re.match(r"^[A-Za-z]?\d", x) else " · " + x) if x else ""
+        gs = [f"• {g['grupo'] or 'Un grupo'}{aula(g['aula'])} (falta {g['falta']})" for g in a["grupos"]]
+        uno = len(gs) == 1
+        asunto = (f"⚠️ {a['grupos'][0]['grupo'] or 'Un grupo'} sigue sin profesor" if uno else f"⚠️ {len(gs)} grupos siguen sin profesor") + f" · {a['franja']}"
+        if a.get("firmado"):
+            texto = (f"Hola, {nombre}: has firmado la guardia de {hora} y {'este grupo sigue' if uno else 'estos grupos siguen'} sin profesor:\n"
+                     + "\n".join(gs) + "\nVe y pulsa «Voy yo» en la tablet de la sala de profesores.")
+        else:
+            texto = (f"Hola, {nombre}: tienes guardia de {hora}, aún no has firmado y {'hay un grupo' if uno else 'hay grupos'} sin profesor:\n"
+                     + "\n".join(gs) + "\nFirma en la tablet de la sala de profesores y pulsa «Voy yo». Si no puedes, avisa a jefatura.")
+        return asunto, texto
+
+    def _enviar_personal(self, a, asunto, texto) -> list:
+        """Al profesor por los canales elegidos. Devuelve [(canal, ok, detalle)]."""
+        c = self.conf()
+        pe, out = c["personales"], []
+        if not a.get("correo"):
+            return [("—", False, f"{a['nombre']} no tiene correo (Profesorado › Profesores)")]
+        if pe["por_teams"] and self._secreto("teams_personal"):
+            try:
+                self._teams(self._secreto("teams_personal"), asunto, texto, destinatario=a["correo"])
+                out.append(("Teams", True, ""))
+            except Exception as e:
+                out.append(("Teams", False, e))
+        if pe["por_correo"] and c["correo"]["servidor"]:
+            try:
+                self._correo(asunto, texto, para=a["correo"])
+                out.append(("correo", True, ""))
+            except Exception as e:
+                out.append(("correo", False, e))
+        return out
+
+    def revisar_personales(self):
+        pe = self.conf()["personales"]
+        if not pe["activo"] or time.time() < self._reintento_p:
+            return
+        fallo = False
+        for a in self.parte.avisos_personales(pe["minutos_firma"], pe["sin_firmar"], pe["grupo_solo"]):
+            asunto, texto = self._mensaje_personal(a)
+            res = self._enviar_personal(a, asunto, texto)
+            for canal, ok, det in res:
+                self._anotar(f"{a['nombre']}: {'no ha firmado' if a['tipo'] == 'sin_firmar' else 'grupo sin profesor'} ({canal})", ok, det)
+            if any(ok for _, ok, _ in res) or (res and res[0][0] == "—"):      # enviado, o sin correo: no se insiste
+                self.parte.marcar_personales(a["claves"])
+            else:
+                fallo = True
+        if fallo:
+            self._reintento_p = time.time() + 300
+
+    def probar_personal(self, codigo) -> list:
+        a = {"nombre": self.parte.nombre(codigo), "correo": self.parte.correo_de(codigo)}
+        res = self._enviar_personal(a, "TrigoTV · prueba de avisos de guardia",
+                                    f"Hola: esto es una prueba del parte de guardias ({self.centro()}). Si lo lees, los avisos de guardia te llegan.")
+        if not res:
+            res = [("—", False, "No hay ningún canal elegido (Teams o correo) o falta su configuración")]
+        for canal, ok, det in res:
+            self._anotar(f"Prueba a {a['nombre']} ({canal})", ok, det)
+        return [(c, ok, str(d)) for c, ok, d in res]
 
     # ------------------------------------------------------------ informe mensual
     def _estado(self) -> dict:
@@ -354,7 +498,7 @@ class Avisos:
     def hilo(self, cada=30):
         def bucle():
             while True:
-                for f in (self.revisar_grupos, self.revisar_informe):
+                for f in (self.revisar_grupos, self.revisar_personales, self.revisar_informe):
                     try:
                         f()
                     except Exception as e:

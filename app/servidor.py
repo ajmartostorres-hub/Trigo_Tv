@@ -1600,6 +1600,11 @@ class Manejador(BaseHTTPRequestHandler):
                     return self.json(200, {"ok": True, **r})
                 if acc == "probar":
                     return self.json(200, {"ok": True, "resultado": av.probar(), **av.para_panel()})
+                if acc == "probar_personal":
+                    c = mod_parte.codigo_limpio(datos.get("codigo") or "")
+                    if c not in self.server.parte.profesores:
+                        raise ValueError("Elige un profesor")
+                    return self.json(200, {"ok": True, "resultado": av.probar_personal(c), **av.para_panel()})
                 if acc == "enviar_informe":
                     mes = str(datos.get("mes") or "")
                     res = av.enviar_informe(mes)
@@ -1613,7 +1618,8 @@ class Manejador(BaseHTTPRequestHandler):
             pa, acc, extra = self.server.parte, datos.get("accion"), {}
             try:
                 if acc == "guardar":
-                    pa.guardar_profesor(datos.get("codigo"), datos.get("nombre"), datos.get("pin") or None, datos.get("anterior"))
+                    pa.guardar_profesor(datos.get("codigo"), datos.get("nombre"), datos.get("pin") or None, datos.get("anterior"),
+                                        datos.get("correo") if "correo" in datos else None)
                     antes, nuevo = mod_parte.codigo_limpio(datos.get("anterior") or ""), mod_parte.codigo_limpio(datos.get("codigo") or "")
                     if antes and nuevo and antes != nuevo:
                         self.server.horario.renombrar(antes, nuevo)
@@ -1621,6 +1627,9 @@ class Manejador(BaseHTTPRequestHandler):
                     pa.borrar_profesor(datos.get("codigo"))
                 elif acc == "importar":
                     extra["importados"] = pa.importar_profesores(str(datos.get("texto", ""))[:200_000])
+                elif acc == "correos":
+                    extra["correos"] = pa.poner_correos(str(datos.get("texto", ""))[:200_000])
+                    log.info("%s ha puesto el correo a %d profesores", usuario, extra["correos"]["puestos"])
                 elif acc == "pins":
                     extra["pins"] = pa.nuevos_pins(datos.get("codigos") or None, bool(datos.get("solo_sin_pin")))
                     log.info("%s ha generado %d PIN de profesores", usuario, len(extra["pins"]))

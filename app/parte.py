@@ -27,6 +27,12 @@ DIAS = ["L", "M", "X", "J", "V"]
 NOMBRE_DIA = {"L": "Lunes", "M": "Martes", "X": "Miércoles", "J": "Jueves", "V": "Viernes", "S": "Sábado", "D": "Domingo"}
 MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 RE_CODIGO = re.compile(r"^[0-9A-Z]{1,8}$")
+RE_CORREO_PROF = re.compile(r"^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$")
+
+
+def _sin_tildes(t: str) -> str:
+    import unicodedata
+    return " ".join("".join(c for c in unicodedata.normalize("NFD", str(t or "").lower()) if unicodedata.category(c) != "Mn").split())
 RE_PIN = re.compile(r"^[0-9A-Z]{4,8}$")      # PIN alfanumérico: 4 a 8 letras o cifras (sin distinguir mayúsculas)
 
 
@@ -373,7 +379,7 @@ class Parte:
     def lista_profesores(self):
         sus = self.sustituciones()
         def fila(c, p):
-            f = {"codigo": c, "nombre": p["nombre"], "tiene_pin": bool(p.get("pin"))}
+            f = {"codigo": c, "nombre": p["nombre"], "tiene_pin": bool(p.get("pin")), "correo": p.get("correo", "")}
             s = p.get("sustituye")
             if s and s.get("titular") in self.profesores:
                 f["sustituye"] = {**s, "titular_nombre": self.nombre(s["titular"]),
@@ -384,8 +390,12 @@ class Parte:
             return f
         return sorted((fila(c, p) for c, p in self.profesores.items()), key=lambda x: x["nombre"].lower())
 
-    def guardar_profesor(self, codigo, nombre, pin=None, codigo_anterior=None):
+    def guardar_profesor(self, codigo, nombre, pin=None, codigo_anterior=None, correo=None):
         codigo, nombre = codigo_limpio(codigo), " ".join(str(nombre or "").split())[:80]
+        if correo is not None:
+            correo = str(correo).strip().lower()[:120]
+            if correo and not RE_CORREO_PROF.match(correo):
+                raise ValueError("El correo no es válido (por ejemplo nombre.apellido@educa.madrid.org)")
         if not codigo:                                   # sin código: el de antes al editar, o uno nuevo
             codigo = codigo_limpio(codigo_anterior) if codigo_anterior else self.codigo_libre()
         if not RE_CODIGO.match(codigo):
@@ -405,6 +415,11 @@ class Parte:
                     raise ValueError(f"Ese PIN ya lo tiene {self.nombre(otro)}: cada profesor necesita un PIN distinto. Elige otro")
             datos = self.profesores.pop(anterior, {}) if anterior in self.profesores else {}
             datos["nombre"] = nombre
+            if correo is not None:
+                if correo:
+                    datos["correo"] = correo
+                else:
+                    datos.pop("correo", None)
             if pin:
                 self._poner_pin(datos, pin)
             self.profesores[codigo] = datos
@@ -548,6 +563,100 @@ class Parte:
         while f"P{n:03d}" in self.profesores:
             n += 1
         return f"P{n:03d}"
+
+    def poner_correos(self, texto: str) -> dict:
+        """Líneas «nombre o código ; correo» (también con coma o tabulador, o «correo ; nombre»). Para los avisos por Teams o correo."""
+        por_nombre = {}
+        for c, p in self.profesores.items():
+            n = _sin_tildes(p["nombre"])
+            por_nombre[n] = c
+            if "," in p["nombre"]:                                          # «Apellidos, Nombre»
+                a, _, b = p["nombre"].partition(",")
+                por_nombre[_sin_tildes(b + " " + a)] = c
+        puestos, no = 0, []
+        with self.lock:
+            for linea in str(texto).splitlines():
+                mc = re.search(r"[^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+", linea)
+                correo = mc.group(0).lower() if mc else ""
+                quien = re.sub(r"\s+", " ", (linea[:mc.start()] + " " + linea[mc.end():]) if mc else linea).strip(" \t;,<>")
+                if not linea.strip():
+                    continue
+                if not correo or not quien:
+                    no.append(linea.strip()[:80])
+                    continue
+                c = codigo_limpio(quien) if codigo_limpio(quien) in self.profesores else None
+                if not c:
+                    q = _sin_tildes(quien)
+                    if "," in quien:
+                        a, _, b = quien.partition(",")
+                        q2 = _sin_tildes(b + " " + a)
+                        c = por_nombre.get(q) or por_nombre.get(q2)
+                    else:
+                        c = por_nombre.get(q)
+                if not c:
+                    no.append(quien[:80])
+                    continue
+                self.profesores[c]["correo"] = correo
+                puestos += 1
+            if puestos:
+                _guardar(self.ruta_prof, self.profesores)
+        return {"puestos": puestos, "no_encontrados": no[:50],
+                "con_correo": sum(1 for p in self.profesores.values() if p.get("correo"))}
+
+    def cuantos_con_correo(self) -> tuple:
+        return sum(1 for p in self.profesores.values() if p.get("correo")), len(self.profesores)
+
+    def correo_de(self, codigo) -> str:
+        return (self.profesores.get(codigo) or {}).get("correo", "")
+
+    def avisos_personales(self, minutos_firma=5, sin_firmar=True, grupo_solo=True) -> list:
+        """Avisos privados al profesorado de guardia de la hora en curso que aún no se han enviado:
+        - sin_firmar: lleva «minutos_firma» de su guardia y no ha firmado (ni está ausente).
+        - grupo_solo: un grupo sigue sin profesor pasados los minutos de aviso → a quien ha firmado y está libre;
+          si nadie de esa hora ha firmado y está libre, a todos los de guardia que no estén con un grupo.
+        Cada aviso lleva su «clave» para no repetirlo (se guardan en el parte del día)."""
+        fecha = hoy()
+        if not self._ruta(fecha).exists():
+            return []
+        d = self.dia(fecha)
+        hechos = set(d.get("avisos_personales", []))
+        m = ahora().hour * 60 + ahora().minute
+        out = []
+        for f in self.franjas():
+            fr = f["nombre"]
+            if not (_min(f["inicio"]) <= m < _min(f["fin"])):
+                continue
+            firmas = d["firmas"].get(fr, {})
+            ocupados = {h["cubre"] for h in d["huecos"] if h["franja"] == fr and h["cubre"]}
+            de_guardia = [c for c in d["guardias"].get(fr, []) if not self.ausente_en(d, c, fr)]
+            if sin_firmar and m >= _min(f["inicio"]) + int(minutos_firma):
+                for c in de_guardia:
+                    k = f"sf|{fr}|{c}"
+                    if c not in firmas and c not in ocupados and k not in hechos:
+                        out.append({"tipo": "sin_firmar", "claves": [k], "codigo": c, "nombre": self.nombre(c), "correo": self.correo_de(c),
+                                    "franja": fr, "inicio": f["inicio"], "fin": f["fin"],
+                                    "lugar": self.lugar_cuadrante(letra_dia(fecha), fr, c, fecha)})
+            if grupo_solo and self._alerta(fecha, f):
+                solos = [h for h in d["huecos"] if h["franja"] == fr and not h["cubre"]]
+                if not solos:
+                    continue
+                libres = [c for c in de_guardia if c in firmas and c not in ocupados]
+                destino = libres or [c for c in de_guardia if c not in ocupados]
+                for c in destino:
+                    nuevos = [h for h in solos if f"gs|{fr}|{c}|{h['id']}" not in hechos]
+                    if nuevos:
+                        out.append({"tipo": "grupo_solo", "claves": [f"gs|{fr}|{c}|{h['id']}" for h in nuevos], "codigo": c,
+                                    "nombre": self.nombre(c), "correo": self.correo_de(c), "firmado": c in firmas,
+                                    "franja": fr, "inicio": f["inicio"], "fin": f["fin"],
+                                    "grupos": [{"grupo": h["grupo"], "aula": h["aula"], "falta": self.nombre(h["ausente"])} for h in nuevos]})
+        return out
+
+    def marcar_personales(self, claves):
+        fecha = hoy()
+        with self.lock:
+            d = self.dia(fecha)
+            d["avisos_personales"] = sorted(set(d.get("avisos_personales", [])) | set(claves))
+            _guardar(self._ruta(fecha), d)
 
     def importar_profesores(self, texto: str) -> int:
         """Líneas «Iván Mata» (se le pone un código solo), «206A; Iván Mata», «206A - Iván Mata» o «206A,Iván Mata»."""

@@ -834,6 +834,7 @@
           <label class="campo">Nombre y apellidos<input id="pr-nombre" maxlength="80" placeholder="Iván Mata"></label>
           <input type="hidden" id="pr-codigo">
           <label class="campo">PIN (opcional)<input id="pr-pin" maxlength="8" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="4–8 letras o cifras"></label>
+          <label class="campo">Correo (para avisarle de sus guardias por Teams o correo)<input id="pr-correo" type="email" maxlength="120" autocomplete="off" spellcheck="false" placeholder="nombre.apellido@educa.madrid.org"></label>
         </div>
         <div class="acciones"><button class="primario" id="pr-guardar">Añadir / guardar</button><button id="pr-cancelar" hidden>Cancelar</button></div>
       </div>
@@ -1372,7 +1373,48 @@
       <p class="ayuda" id="so-voz-aviso" style="margin:8px 0 0"></p>
       <div class="acciones" style="margin-top:12px"><button class="primario" id="so-guardar">Guardar el sonido</button><span class="ayuda" id="so-estado"></span></div>
     </section>
-    <section id="sec-avisos">
+    <section id="sec-personales">
+      <h2>📲 Avisos al profesor de guardia (Teams o correo)</h2>
+      <p class="ayuda">Mensaje <b>privado</b> al profesor que tiene la guardia de esa hora, en su chat de <b>Teams</b> (le llega al móvil) o a su correo:
+        si no ha firmado a los pocos minutos de empezar, o si hay un grupo sin profesor. Solo lo recibe él; nadie más ve esos mensajes.</p>
+      <label class="check" style="font-weight:700"><input type="checkbox" id="ap-activo"> Avisar en privado al profesor de guardia</label>
+      <div class="pg-ajustes" style="margin-top:8px">
+        <label class="check"><input type="checkbox" id="ap-sinfirmar"> Si no ha firmado a los</label>
+        <label class="campo" style="margin:0"><input type="number" id="ap-minutos" min="0" max="50" style="width:80px"></label>
+        <span class="ayuda" style="align-self:center;margin:0">minutos de empezar su guardia</span>
+      </div>
+      <label class="check"><input type="checkbox" id="ap-grupo"> Si un grupo sigue sin profesor (a los minutos de aviso de abajo): a quien ha firmado y está libre; si no hay nadie, a todos los de guardia de esa hora</label>
+      <div class="av-canales" style="margin-top:10px">
+        <fieldset class="av-caja"><legend><label class="check"><input type="checkbox" id="ap-teams"> Por Teams (chat privado)</label></legend>
+          <label class="campo">Dirección del flujo de Teams (URL de HTTP POST)<input id="ap-url" type="password" autocomplete="off" placeholder="https://…logic.azure.com/workflows/…"></label>
+          <p class="ayuda" id="ap-url-estado" style="margin:4px 0 6px"></p>
+          <details><summary class="ayuda" style="cursor:pointer;font-weight:600">Cómo crear el flujo (una vez, 5 minutos)</summary>
+            <ol class="ayuda" style="padding-left:18px;margin:6px 0">
+              <li>Entra en <b>make.powerautomate.com</b> con la cuenta de Microsoft del centro.</li>
+              <li><b>Crear › Flujo de nube instantáneo</b> › desencadenador <b>«Cuando se recibe una solicitud de webhook de Teams»</b>
+                (When a Teams webhook request is received). En «Quién puede desencadenar el flujo» elige <b>Cualquiera</b>.</li>
+              <li><b>Nuevo paso › Microsoft Teams › «Publicar mensaje en un chat o canal»</b>: Publicar como <b>Flow bot</b> · Publicar en
+                <b>Chat con Flow bot</b> · Destinatario: expresión <code>triggerBody()?['destinatario']</code> · Mensaje: expresión <code>triggerBody()?['html']</code>.</li>
+              <li><b>Guardar</b>. Abre otra vez el desencadenador, copia la <b>URL de HTTP POST</b> y pégala aquí. Pulsa «Enviar prueba».</li>
+            </ol>
+            <p class="ayuda" style="margin:0">Los nombres pueden variar un poco según la versión de Power Automate. La dirección es como una contraseña: se guarda cifrada.</p>
+          </details>
+        </fieldset>
+        <fieldset class="av-caja"><legend><label class="check"><input type="checkbox" id="ap-correo"> Por correo</label></legend>
+          <p class="ayuda" style="margin:6px 0">Usa el servidor de correo de «Avisos de grupos sin cubrir» (más abajo), aunque allí no esté marcado.</p>
+        </fieldset>
+      </div>
+      <div class="pg-ajustes" style="margin-top:10px">
+        <span id="ap-correos" class="ayuda" style="margin:0;align-self:center"></span>
+        <button id="ap-pegar">✉️ Pegar los correos del profesorado</button>
+      </div>
+      <div class="pg-ajustes">
+        <label class="campo">Enviar una prueba a<select id="ap-prueba-prof"></select></label>
+        <button id="ap-probar">Enviar prueba</button>
+        <button class="primario" id="ap-guardar">Guardar</button>
+      </div>
+    </section>
+    <section id="sec-avisos" style="margin-top:22px">
       <h2>Avisos de grupos sin cubrir e informe automático</h2>
       <p class="ayuda">Cuando una hora lleva unos minutos empezada y un grupo sigue sin profesor, la tablet y las pantallas lo ponen en rojo parpadeando
         (y suena lo que elijas arriba, en «Sonido de guardias»). Además, jefatura puede recibir un aviso por <b>correo</b> o <b>Telegram</b>, y el informe del mes cada día 1.</p>
@@ -1404,6 +1446,11 @@
           </div>
           <p class="ayuda" style="margin:4px 0 0">Crea un bot con <b>@BotFather</b> (te da el token), añádelo al grupo de Telegram de jefatura y escribe algo en el grupo.
             El número del chat se ve abriendo <code>https://api.telegram.org/bot&lt;token&gt;/getUpdates</code>. <span id="av-token-estado"></span></p>
+        </fieldset>
+        <fieldset class="av-caja"><legend><label class="check"><input type="checkbox" id="av-teams-activo"> Teams (canal de jefatura)</label></legend>
+          <label class="campo">Dirección del flujo del canal<input id="av-teams-url" type="password" autocomplete="off" placeholder="https://…"></label>
+          <p class="ayuda" style="margin:4px 0 0">En Teams, en el canal de jefatura: <b>··· › Flujos de trabajo › «Publicar en un canal cuando se recibe una solicitud de webhook»</b>,
+            sigue los pasos y copia la dirección que te da. <span id="av-teams-estado"></span></p>
         </fieldset>
       </div>
       <div class="pg-ajustes" style="margin-top:12px">
@@ -3243,6 +3290,7 @@ async function pintarGrafica() {
 let AV = null;
 let avSucio = false;
 $("sec-avisos").addEventListener("input", () => avSucio = true);
+$("sec-personales").addEventListener("input", () => avSucio = true);
 function pintarAvisosAjustes() {
   if (avSucio) return;                                  // no pisar lo que se está escribiendo
   const a = RS.ajustes || {};
@@ -3268,6 +3316,23 @@ function pintarAvisos(soloEstado) {
   $("av-clave-estado").textContent = `La contraseña y el token se guardan en el ${AV.almacen}, no en config.json.` +
     " Con EducaMadrid o Gmail usa una contraseña de aplicación.";
   $("av-token-estado").textContent = AV.tiene_token_telegram ? "Token guardado." : "";
+  $("av-teams-url").value = ""; $("av-teams-url").placeholder = AV.tiene_flujo_canal ? "•••••••• (guardada)" : "https://…";
+  $("av-teams-estado").textContent = AV.tiene_flujo_canal ? "Dirección guardada." : "";
+  if (!soloEstado) {
+    const pe = AV.personales || {};
+    $("av-teams-activo").checked = !!(AV.teams || {}).activo;
+    $("ap-activo").checked = !!pe.activo; $("ap-sinfirmar").checked = pe.sin_firmar !== false; $("ap-minutos").value = pe.minutos_firma ?? 5;
+    $("ap-grupo").checked = pe.grupo_solo !== false; $("ap-teams").checked = pe.por_teams !== false; $("ap-correo").checked = !!pe.por_correo;
+  }
+  $("ap-url").value = ""; $("ap-url").placeholder = AV.tiene_flujo_personal ? "•••••••• (guardada)" : "https://…logic.azure.com/workflows/…";
+  $("ap-url-estado").textContent = AV.tiene_flujo_personal ? "Dirección del flujo guardada." : "Aún no hay flujo: mira «Cómo crear el flujo».";
+  const faltan = AV.profesores_total - AV.profesores_con_correo;
+  $("ap-correos").textContent = AV.profesores_total ? `${AV.profesores_con_correo} de ${AV.profesores_total} profesores tienen correo` +
+    (faltan ? ` (a ${faltan} no les llegarán los avisos).` : ".") : "Aún no hay profesores.";
+  const sp = $("ap-prueba-prof"), antes = sp.value; sp.innerHTML = "";
+  (PR.profesores || []).filter(p => p.correo).forEach(p => { const o = el("option", null, `${p.nombre} · ${p.correo}`); o.value = p.codigo; sp.append(o); });
+  if (!sp.options.length) sp.append(el("option", null, "(ningún profesor tiene correo todavía)"));
+  if (antes) sp.value = antes;
   if (!$("av-mes").value) { const d = new Date(); d.setDate(0); $("av-mes").value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; }
   $("av-ver").href = "/parte/informe?mes=" + $("av-mes").value;
   $("av-guardados").textContent = AV.informes.length ? "Informes guardados: " + AV.informes.join(", ") + " (en la carpeta datos/informes)." : "";
@@ -3281,6 +3346,10 @@ function datosAvisos() {
     correo: { activo: $("av-correo-activo").checked, servidor: $("av-servidor").value, puerto: $("av-puerto").value, seguridad: $("av-seguridad").value,
       usuario: $("av-usuario").value, remitente: $("av-remitente").value, destinatarios: $("av-destinatarios").value, ...($("av-clave").value ? { clave: $("av-clave").value } : {}) },
     telegram: { activo: $("av-tg-activo").checked, chat_id: $("av-chat").value, ...($("av-token").value ? { token: $("av-token").value } : {}) },
+    teams: { activo: $("av-teams-activo").checked, ...($("av-teams-url").value.trim() ? { url_canal: $("av-teams-url").value.trim() } : {}),
+             ...($("ap-url").value.trim() ? { url_personal: $("ap-url").value.trim() } : {}) },
+    personales: { activo: $("ap-activo").checked, sin_firmar: $("ap-sinfirmar").checked, minutos_firma: $("ap-minutos").value, grupo_solo: $("ap-grupo").checked,
+                  por_teams: $("ap-teams").checked, por_correo: $("ap-correo").checked },
     informe: { activo: $("av-inf-activo").checked, dia: $("av-inf-dia").value, hora: $("av-inf-hora").value } };
 }
 async function guardarAvisos(silencio) {
@@ -3291,7 +3360,37 @@ async function guardarAvisos(silencio) {
   } catch (e) { aviso(e.message, true); return false; }
 }
 $("av-guardar").addEventListener("click", () => guardarAvisos());
-const resumenEnvio = r => r.length ? r.map(([c, ok, d]) => `${c}: ${ok ? "enviado ✓" : "error · " + d}`).join(" · ") : "No hay ningún canal activo (marca Correo o Telegram).";
+$("ap-guardar").addEventListener("click", () => guardarAvisos());
+$("ap-probar").addEventListener("click", async () => {
+  const codigo = $("ap-prueba-prof").value;
+  if (!(PR.profesores || []).some(p => p.codigo === codigo)) return aviso("Pon antes el correo de algún profesor", true);
+  const activo = $("ap-activo").checked; $("ap-activo").checked = activo && !!(AV.personales || {}).activo;   // la prueba no los activa sin querer
+  const ok = await guardarAvisos(true); $("ap-activo").checked = activo; avSucio = true;
+  if (!ok) return;
+  try { const d = await api("/api/avisos", { accion: "probar_personal", codigo }); AV = d; pintarAvisos(true);
+        aviso(resumenEnvio(d.resultado), !d.resultado.length || d.resultado.some(x => !x[1])); }
+  catch (e) { aviso(e.message, true); }
+});
+$("ap-pegar").addEventListener("click", () => {
+  const velo = el("div", "tq-velo"), c = el("div", "tq-caja");
+  const ta = el("textarea"); ta.rows = 12; ta.style.width = "100%";
+  ta.placeholder = "Marta Romero Molina; marta.romero@educa.madrid.org\nGarcía López, Carlos; carlos.garcia@educa.madrid.org\n0173; luis.martin@educa.madrid.org";
+  c.append(el("h2", null, "✉️ Correos del profesorado"),
+    el("p", "ayuda", "Una línea por profesor: su nombre (o su código) y su correo, separados por punto y coma, coma o tabulador. Puedes copiar dos columnas de una hoja de cálculo y pegarlas aquí."), ta);
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Poner los correos"), no = el("button", null, "Cerrar");
+  ok.addEventListener("click", async () => {
+    try {
+      const r = await api("/api/profesores", { accion: "correos", texto: ta.value });
+      PR = { ...PR, ...r }; pintarProfesores();
+      const x = r.correos; AV = await api("/api/avisos"); pintarAvisos(true);
+      aviso(`Correo puesto a ${x.puestos} profesores` + (x.no_encontrados.length ? ` · no encontrados: ${x.no_encontrados.slice(0, 6).join(", ")}${x.no_encontrados.length > 6 ? "…" : ""}` : ""), !!x.no_encontrados.length);
+      if (!x.no_encontrados.length) velo.remove(); else ta.value = x.no_encontrados.join("\n");
+    } catch (e) { aviso(e.message, true); }
+  });
+  no.addEventListener("click", () => velo.remove());
+  acc.append(ok, no); c.append(acc); velo.append(c); document.body.append(velo); ta.focus();
+});
+const resumenEnvio = r => r.length ? r.map(([c, ok, d]) => `${c === "—" ? "" : c + ": "}${ok ? "enviado ✓" : "error · " + d}`).join(" · ") : "No hay ningún canal activo (marca Correo, Telegram o Teams).";
 $("av-probar").addEventListener("click", async () => {
   if (!(await guardarAvisos(true))) return;
   try { const d = await api("/api/avisos", { accion: "probar" }); AV = d; pintarAvisos(true); aviso(resumenEnvio(d.resultado), !d.resultado.length || d.resultado.some(x => !x[1])); }
@@ -3525,9 +3624,10 @@ function pintarProfesores() {
         `🔁 ${s.estado === "pasada" ? "sustituyó" : s.estado === "futura" ? "sustituirá" : "sustituye"} a ${s.titular_nombre} · ${fechas}`));
     }
     if (p.sustituido_por) tdn.append(el("span", "su-tag baja", `de baja · le sustituye ${p.sustituido_por.nombre}`));
+    if (p.correo) { const ce = el("div", "ayuda", "✉️ " + p.correo); ce.style.margin = "2px 0 0"; tdn.append(ce); }
     tr.append(tdn, el("td", p.tiene_pin ? "pg-ok" : "pg-mal", p.tiene_pin ? "sí" : "falta"));
     const td = el("td", "acc"), acc = el("div", "acciones");
-    const ed = el("button", "mini", "Editar"); ed.addEventListener("click", () => { prEditando = p.codigo; $("pr-codigo").value = p.codigo; $("pr-nombre").value = p.nombre; $("pr-pin").value = ""; $("pr-cancelar").hidden = false; $("pr-nombre").focus(); });
+    const ed = el("button", "mini", "Editar"); ed.addEventListener("click", () => { prEditando = p.codigo; $("pr-codigo").value = p.codigo; $("pr-nombre").value = p.nombre; $("pr-pin").value = ""; $("pr-correo").value = p.correo || ""; $("pr-cancelar").hidden = false; $("pr-nombre").focus(); });
     const pinb = el("button", "mini", "Nuevo PIN"); pinb.addEventListener("click", () => generarPins([p.codigo]));
     const bo = el("button", "mini peligro", "Borrar"); bo.addEventListener("click", async () => {
       if (!confirm(`¿Borrar a ${p.nombre}? Sus firmas antiguas se conservan.`)) return;
@@ -3609,10 +3709,10 @@ async function subirCuadrante(archivo) {
   ["dragleave", "drop"].forEach(t => z.addEventListener(t, e => { e.preventDefault(); z.classList.remove("encima"); }));
   z.addEventListener("drop", e => subirProfesores(e.dataTransfer.files[0]));
 })();
-$("pr-cancelar").addEventListener("click", () => { prEditando = null; ["pr-codigo", "pr-nombre", "pr-pin"].forEach(i => $(i).value = ""); $("pr-cancelar").hidden = true; });
+$("pr-cancelar").addEventListener("click", () => { prEditando = null; ["pr-codigo", "pr-nombre", "pr-pin", "pr-correo"].forEach(i => $(i).value = ""); $("pr-cancelar").hidden = true; });
 $("pr-guardar").addEventListener("click", async () => {
   try {
-    const r = await api("/api/profesores", { accion: "guardar", codigo: $("pr-codigo").value, nombre: $("pr-nombre").value, pin: $("pr-pin").value, anterior: prEditando });
+    const r = await api("/api/profesores", { accion: "guardar", codigo: $("pr-codigo").value, nombre: $("pr-nombre").value, pin: $("pr-pin").value, correo: $("pr-correo").value, anterior: prEditando });
     PR = { ...PR, ...r }; $("pr-cancelar").click(); pintarProfesores(); pintarCuadrante(); pintarAusencia(); aviso("Profesor guardado");
   } catch (e) { aviso(e.message, true); }
 });
