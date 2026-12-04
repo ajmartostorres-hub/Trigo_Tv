@@ -1160,6 +1160,8 @@ class Manejador(BaseHTTPRequestHandler):
             return self.api_subir_guardias()
         if ruta == "/api/profesores/subir":
             return self.api_subir_profesores()
+        if ruta == "/api/profesores/correos":            # CSV o Excel con los correos del profesorado
+            return self.api_subir_profesores(correos=True)
         if ruta == "/api/cuadrante/subir":
             return self.api_subir_profesores(cuadrante=True)
         if ruta in ("/api/horario/subir", "/api/horario/sesiones", "/api/horario/profesores"):
@@ -1863,7 +1865,7 @@ class Manejador(BaseHTTPRequestHandler):
         log.info("%s ha subido %s (%.1f MB)", usuario, {"imagen": "una imagen", "audio": "un sonido"}.get(r["tipo"], "un vídeo"), r["bytes"] / 1048576)
         return self.json(200, r)
 
-    def api_subir_profesores(self, cuadrante=False):
+    def api_subir_profesores(self, cuadrante=False, correos=False):
         """Lista de profesores o cuadrante semanal en CSV o Excel (cuerpo de la petición = el archivo)."""
         usuario, rol = self.quien()
         longitud = int(self.headers.get("Content-Length") or 0)
@@ -1880,6 +1882,16 @@ class Manejador(BaseHTTPRequestHandler):
         contenido = self.rfile.read(longitud)
         nombre = urllib.parse.unquote(self.headers.get("X-Nombre", "profesores.csv"))
         pa = self.server.parte
+        if correos:
+            try:
+                r = pa.correos_de_archivo(contenido, nombre)
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
+            except Exception:
+                log.exception("Error leyendo los correos")
+                return self.json(400, {"error": "No se pudo leer el archivo. Comprueba que es un .csv o un Excel (.xlsx)"})
+            log.info("%s ha cargado los correos desde %s: %d puestos", usuario, Path(nombre).name, r["puestos"])
+            return self.json(200, {"ok": True, "correos": r, "profesores": pa.lista_profesores()})
         if cuadrante:
             try:
                 r = pa.importar_cuadrante(contenido, nombre)

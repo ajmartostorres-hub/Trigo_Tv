@@ -566,14 +566,16 @@ class Parte:
 
     def poner_correos(self, texto: str) -> dict:
         """Líneas «nombre o código ; correo» (también con coma o tabulador, o «correo ; nombre»). Para los avisos por Teams o correo."""
-        por_nombre = {}
+        por_nombre, por_palabras = {}, {}
+        palabras = lambda t: " ".join(sorted(re.findall(r"\w+", _sin_tildes(t))))
         for c, p in self.profesores.items():
             n = _sin_tildes(p["nombre"])
             por_nombre[n] = c
+            por_palabras[palabras(p["nombre"])] = c                         # mismo nombre en otro orden o en columnas
             if "," in p["nombre"]:                                          # «Apellidos, Nombre»
                 a, _, b = p["nombre"].partition(",")
                 por_nombre[_sin_tildes(b + " " + a)] = c
-        puestos, no = 0, []
+        puestos, no, sin = 0, [], 0
         with self.lock:
             for linea in str(texto).splitlines():
                 mc = re.search(r"[^\s,;<>]+@[^\s,;<>]+\.[^\s,;<>]+", linea)
@@ -581,7 +583,10 @@ class Parte:
                 quien = re.sub(r"\s+", " ", (linea[:mc.start()] + " " + linea[mc.end():]) if mc else linea).strip(" \t;,<>")
                 if not linea.strip():
                     continue
-                if not correo or not quien:
+                if not correo:                     # cabecera de la tabla o profesor sin correo
+                    sin += 1
+                    continue
+                if not quien:
                     no.append(linea.strip()[:80])
                     continue
                 c = codigo_limpio(quien) if codigo_limpio(quien) in self.profesores else None
@@ -593,6 +598,7 @@ class Parte:
                         c = por_nombre.get(q) or por_nombre.get(q2)
                     else:
                         c = por_nombre.get(q)
+                    c = c or por_palabras.get(palabras(quien))
                 if not c:
                     no.append(quien[:80])
                     continue
@@ -600,11 +606,26 @@ class Parte:
                 puestos += 1
             if puestos:
                 _guardar(self.ruta_prof, self.profesores)
-        return {"puestos": puestos, "no_encontrados": no[:50],
+        return {"puestos": puestos, "no_encontrados": no[:50], "lineas_sin_correo": sin,
                 "con_correo": sum(1 for p in self.profesores.values() if p.get("correo"))}
 
     def cuantos_con_correo(self) -> tuple:
         return sum(1 for p in self.profesores.values() if p.get("correo")), len(self.profesores)
+
+    def correos_de_archivo(self, contenido: bytes, nombre: str) -> dict:
+        """CSV o Excel con el nombre (o código) y el correo de cada profesor, en las columnas que sean."""
+        import guardias
+        lineas = []
+        for fila in guardias.leer_filas(contenido, nombre):
+            celdas = [" ".join(str(x).split()) for x in fila if x is not None and str(x).strip()]
+            correo = next((x for x in celdas if RE_CORREO_PROF.match(x.strip())), "")
+            codigo = next((codigo_limpio(x) for x in celdas if codigo_limpio(x) in self.profesores), "")
+            resto = " ".join(x for x in celdas if x != correo and not RE_CORREO_PROF.match(x))
+            if correo:
+                lineas.append(f"{codigo or resto}; {correo}")
+            elif celdas:
+                lineas.append(" ".join(celdas))
+        return self.poner_correos("\n".join(lineas))
 
     def correo_de(self, codigo) -> str:
         return (self.profesores.get(codigo) or {}).get("correo", "")

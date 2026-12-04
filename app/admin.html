@@ -3376,15 +3376,29 @@ $("ap-pegar").addEventListener("click", () => {
   const ta = el("textarea"); ta.rows = 12; ta.style.width = "100%";
   ta.placeholder = "Marta Romero Molina; marta.romero@educa.madrid.org\nGarcía López, Carlos; carlos.garcia@educa.madrid.org\n0173; luis.martin@educa.madrid.org";
   c.append(el("h2", null, "✉️ Correos del profesorado"),
-    el("p", "ayuda", "Una línea por profesor: su nombre (o su código) y su correo, separados por punto y coma, coma o tabulador. Puedes copiar dos columnas de una hoja de cálculo y pegarlas aquí."), ta);
+    el("p", "ayuda", "Sube un CSV o un Excel (.xlsx) con el nombre (o el código) y el correo de cada profesor, en las columnas que sean: TrigoTV encuentra solo cuál es cuál. " +
+      "También puedes pegar las líneas aquí abajo (nombre; correo)."));
+  const fz = el("label", "boton"), fi = el("input"); fi.type = "file"; fi.accept = ".csv,.txt,.xlsx,.xlsm"; fi.hidden = true;
+  fz.append("📄 Subir un CSV o Excel", fi); fz.style.cssText = "display:inline-block;margin:0 0 10px;cursor:pointer";
+  const mostrar = r => {
+    PR = { ...PR, profesores: r.profesores || PR.profesores }; pintarProfesores();
+    const x = r.correos; api("/api/avisos").then(d => { AV = d; pintarAvisos(true); }).catch(() => {});
+    aviso(`Correo puesto a ${x.puestos} profesores` + (x.no_encontrados.length ? ` · no encontrados: ${x.no_encontrados.slice(0, 6).join(", ")}${x.no_encontrados.length > 6 ? "…" : ""}` : ""), !x.puestos || !!x.no_encontrados.length);
+    if (!x.no_encontrados.length) velo.remove(); else ta.value = x.no_encontrados.map(n => n + "; ").join("\n");
+  };
+  fi.addEventListener("change", () => {
+    const archivo = fi.files[0]; if (!archivo) return;
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/profesores/correos"); x.setRequestHeader("X-Subida", "1"); x.setRequestHeader("X-Nombre", encodeURIComponent(archivo.name));
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) {} if (x.status === 200) mostrar(d); else aviso(d.error || "No se pudo leer el archivo", true); fi.value = ""; };
+    x.send(archivo);
+  });
+  c.append(fz, ta);
   const acc = el("div", "acciones"), ok = el("button", "primario", "Poner los correos"), no = el("button", null, "Cerrar");
   ok.addEventListener("click", async () => {
     try {
-      const r = await api("/api/profesores", { accion: "correos", texto: ta.value });
-      PR = { ...PR, ...r }; pintarProfesores();
-      const x = r.correos; AV = await api("/api/avisos"); pintarAvisos(true);
-      aviso(`Correo puesto a ${x.puestos} profesores` + (x.no_encontrados.length ? ` · no encontrados: ${x.no_encontrados.slice(0, 6).join(", ")}${x.no_encontrados.length > 6 ? "…" : ""}` : ""), !!x.no_encontrados.length);
-      if (!x.no_encontrados.length) velo.remove(); else ta.value = x.no_encontrados.join("\n");
+      mostrar(await api("/api/profesores", { accion: "correos", texto: ta.value }));
     } catch (e) { aviso(e.message, true); }
   });
   no.addEventListener("click", () => velo.remove());
