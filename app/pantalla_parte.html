@@ -142,6 +142,7 @@
 <div class="pie" id="pie"></div>
 <div id="cinta" hidden><span id="cinta-texto"></span></div>
 <script src="/sonido.js"></script>
+<script src="/sorpresas.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
@@ -304,12 +305,14 @@ function nuevaVersion(e) {
   return false;
 }
 const listo = cargarApariencia(); listo.then(cargar); setInterval(cargarHuelga, 60000);
+if (window.TrigoFx) TrigoFx.iniciar(new URLSearchParams(location.search).get("pantalla") || "", { previa: PREVIA });
 if (window.EventSource && !PREVIA) {
   const es = new EventSource("sse");
   ["parte", "guardias"].forEach(t => es.addEventListener(t, cargar));
   es.addEventListener("hola", e => { if (!nuevaVersion(e)) cargar(); });
   es.addEventListener("huelga", cargarHuelga);
   es.addEventListener("apariencia", () => { cargarApariencia(); cargarTema(); });
+  es.addEventListener("sorpresas", () => window.TrigoFx && TrigoFx.recargar());
   es.addEventListener("recargar", () => location.reload());
   const probar = () => window.TrigoSonido && TrigoSonido.probar(SONIDO, "Prueba de sonido de la pantalla de jefatura.");
   listo.then(() => { if (PERFIL) es.addEventListener("probarsonido-" + PERFIL, probar); });

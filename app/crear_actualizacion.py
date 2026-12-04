@@ -120,6 +120,36 @@ def escribir_firma_oficial(repo=""):
         ruta.write_text(texto, encoding="utf-8")
 
 
+RESULTADO = {}          # lo lee herramientas/publicar_app.py (con --resumen-json)
+
+
+def _resumen(a):
+    if getattr(a, "resumen_json", False):
+        print("@@RESULTADO " + json.dumps(RESULTADO, ensure_ascii=False), flush=True)
+
+
+def buscar_gh():
+    """El programa gh (GitHub CLI), aunque se acabe de instalar y aún no esté en el PATH."""
+    return shutil.which("gh") or next((str(x) for x in (
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "GitHub CLI" / "gh.exe") if x.is_file()), None)
+
+
+def publicar_release(repo, version, ttu: Path, notas) -> bool:
+    """Sube el .ttu a las Releases de GitHub (etiqueta v<versión>): los servidores lo instalan solos."""
+    import subprocess
+    gh = buscar_gh()
+    if not gh:
+        print("\nNo encuentro el programa «gh» (GitHub CLI: https://cli.github.com). Publícalo a mano:\n"
+              f"  GitHub › {repo} › Releases › Draft a new release › etiqueta v{version} › adjunta {ttu.name}")
+        return False
+    r = subprocess.run([gh, "release", "create", f"v{version}", str(ttu), "--repo", repo,
+                        "--title", f"TrigoTV {version}", "--notes", notas or f"TrigoTV {version}"])
+    print("Publicado en GitHub: los servidores lo instalarán solos a la hora elegida." if r.returncode == 0 else
+          "No se pudo publicar en GitHub (mira el mensaje de arriba).")
+    return r.returncode == 0
+
+
 def repo_de_git() -> str:
     """«usuario/repositorio» del remoto origin (https://github.com/usuario/repo.git o git@github.com:usuario/repo)."""
     r = _git("remote", "get-url", "origin", capturar=True)
@@ -165,6 +195,9 @@ def main():
     ap.add_argument("--git", action="store_true", help="además, subir el código a GitHub (git add, commit y push)")
     ap.add_argument("--github", default="", metavar="USUARIO/REPO",
                     help="además, publicarlo como «Release» en ese repositorio de GitHub (necesita el programa gh)")
+    ap.add_argument("--solo-release", default="", metavar="CARPETA",
+                    help="no crea nada: publica en GitHub el .ttu que ya está en esa carpeta de actualizaciones")
+    ap.add_argument("--resumen-json", action="store_true", help=argparse.SUPPRESS)
     a = ap.parse_args()
     try:
         from cryptography.hazmat.primitives import serialization
@@ -175,6 +208,17 @@ def main():
         a.github = repo_de_git()
         if not a.github:
             print("*** No sé cuál es tu repositorio de GitHub (git remote origin): la versión no se publicará en Releases.")
+    if a.solo_release:
+        c = Path(a.solo_release)
+        c = c if c.is_absolute() else _carpeta_raiz() / "actualizaciones" / c
+        ttus = sorted(c.glob("TrigoTV-actualizacion-*.ttu"))
+        if not ttus or not a.github:
+            sys.exit("No encuentro el .ttu en esa carpeta o no sé cuál es el repositorio de GitHub.")
+        m = json.loads((c / "manifest.json").read_text(encoding="utf-8")) if (c / "manifest.json").exists() else {}
+        ver = m.get("version") or re.search(r"(\d{4}\.\d+\.\d+(?:\.\d+)?)\.ttu$", ttus[-1].name).group(1)
+        RESULTADO.update(version=ver, carpeta=str(c), release=publicar_release(a.github, ver, ttus[-1], a.notas or m.get("notas", "")))
+        _resumen(a)
+        sys.exit(0 if RESULTADO["release"] else 1)
     version = a.version or datetime.now().strftime("%Y.%m.%d.%H%M")
     if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}(\.\d{1,4})?", version):
         sys.exit("Versión no válida (tiene que ser como 2026.11.27 o 2026.11.27.1805)")
@@ -198,7 +242,9 @@ def main():
     if man_ant and not (nuevos or cambiados or quitados) and not a.sin_cambios:
         if a.git:                                       # sin cambios en el programa: se sube solo el resto (manual…)
             print(f"El programa no ha cambiado desde la última actualización ({nombre_ant}): no se crea ninguna nueva.")
-            sys.exit(0 if subir_codigo(a.notas or "Cambios en la documentación") else 1)
+            RESULTADO.update(sin_cambios=True, codigo=subir_codigo(a.notas or "Cambios en la documentación"))
+            _resumen(a)
+            sys.exit(0 if RESULTADO["codigo"] else 1)
         sys.exit(f"No ha cambiado nada desde la última actualización ({nombre_ant}). No se crea ninguna nueva.\n"
                  "(Si de verdad quieres repetirla, añade --sin-cambios.)")
     if man_ant and not a.version and str(man_ant.get("version", "")) >= version:
@@ -254,21 +300,12 @@ def main():
         print(f"  Cambian {len(nuevos) + len(cambiados)} archivos respecto a {nombre_ant}" +
               (f" ({', '.join((nuevos + cambiados)[:8])}{'…' if len(nuevos + cambiados) > 8 else ''})" if nuevos or cambiados else ""))
     print(f"Versión {version} · firma {huella(pub)}")
+    RESULTADO.update(version=version, carpeta=str(carpeta), ttu=str(salida), firma=huella(pub),
+                     cambiados=nuevos + cambiados, quitados=quitados)
     if a.git:                                           # primero el código (con la versión nueva) y luego la versión
-        subir_codigo(f"{a.notas or 'Actualización'} (versión {version})")
+        RESULTADO["codigo"] = subir_codigo(f"{a.notas or 'Actualización'} (versión {version})")
     if a.github:
-        import subprocess
-        gh = shutil.which("gh") or next((str(x) for x in (                     # recién instalado: aún no está en el PATH
-            Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "GitHub CLI" / "gh.exe",
-            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "GitHub CLI" / "gh.exe") if x.is_file()), None)
-        if not gh:
-            print("\nNo encuentro el programa «gh» (GitHub CLI: https://cli.github.com). Publícalo a mano:\n"
-                  f"  GitHub › {a.github} › Releases › Draft a new release › etiqueta v{version} › adjunta {salida.name}")
-        else:
-            r = subprocess.run([gh, "release", "create", f"v{version}", str(salida), "--repo", a.github,
-                                "--title", f"TrigoTV {version}", "--notes", a.notas or f"TrigoTV {version}"])
-            print("Publicado en GitHub: TrigoTV lo instalará solo a la hora elegida." if r.returncode == 0 else
-                  "No se pudo publicar en GitHub (mira el mensaje de arriba).")
+        RESULTADO["release"] = publicar_release(a.github, version, salida, a.notas)
     else:
         print("Súbelo en TrigoTV › Configuración › Actualizar programa, o publícalo con --github usuario/repo.")
     if sys.platform == "win32" and not a.no_abrir:
@@ -276,6 +313,7 @@ def main():
             os.startfile(carpeta)                       # abre la carpeta en el Explorador
         except Exception:
             pass
+    _resumen(a)
 
 
 if __name__ == "__main__":

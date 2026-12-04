@@ -81,6 +81,7 @@
   .hecho b { display: block; font-size: 5rem; line-height: 1; }
   .hecho h2 { font-size: 2.2rem; margin: 10px 0; } .hecho p { font-size: 1.3rem; max-width: 760px; }
 </style>
+<script src="/sorpresas.js"></script>
 <script>
 /* Colores del tema guardado (igual que el panel de administración) */
 (function () {
@@ -395,7 +396,8 @@ function nuevaVersion(e) {
   return false;
 }
 cargarTablet();
-if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("huelga", cargar); es.addEventListener("recargar", () => location.reload()); es.addEventListener("hola", nuevaVersion); es.addEventListener("tablets", () => { cargarTema(); cargarTablet(); }); }
+if (window.TrigoFx) TrigoFx.iniciar("tablet-huelga", { previa: PREVIA_TABLET });
+if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("huelga", cargar); es.addEventListener("recargar", () => location.reload()); es.addEventListener("hola", nuevaVersion); es.addEventListener("tablets", () => { cargarTema(); cargarTablet(); }); es.addEventListener("sorpresas", () => window.TrigoFx && TrigoFx.recargar()); }
 </script>
 </body>
 </html>

@@ -22,7 +22,7 @@ from pathlib import Path
 FORMATO = 1
 ARCHIVOS = ["config.json", "usuarios.json", "apariencia.json", "pantallas.json", "franjas.json", "guardias.json",
             "noticias_centro.json", "eventos_centro.json", "profesores.json", "cuadrante.json", "parte_ajustes.json",
-            "huelgas.json", "horario.json", "puesta.json", "pin_clave.bin"]
+            "huelgas.json", "horario.json", "puesta.json", "pin_clave.bin", "tablets.json", "sorpresas.json"]
 CARPETAS = ["partes", "informes"]
 MEDIOS = "medios"
 # lo que se borra al empezar un curso nuevo (la configuración del centro se queda)

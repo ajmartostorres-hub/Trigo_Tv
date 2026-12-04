@@ -249,6 +249,32 @@
   .pt-aspecto > summary .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; }
   .pt-aspecto > summary .muestra i { flex: 1; } .pt-aspecto > summary small { color: var(--suave); font-weight: 400; }
   .pt-aspecto .fila { margin-top: 8px; } .pt-aspecto input[type=color] { width: 48px; height: 36px; padding: 2px; }
+  /* sorpresas y fiestas */
+  .sp-rejilla { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .sp-previa { position: sticky; top: 12px; display: grid; gap: 8px; }
+  .sp-temas { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin: 8px 0 12px; }
+  .sp-tema { display: grid; gap: 2px; justify-items: center; text-align: center; padding: 10px 6px; border-radius: 12px; border: 2px solid var(--borde);
+    background: var(--panel-2); cursor: pointer; color: var(--texto); font: inherit; }
+  .sp-tema b { font-size: .95rem; } .sp-tema span.e { font-size: 1.9rem; line-height: 1.1; } .sp-tema small { color: var(--suave); font-size: .74rem; }
+  .sp-tema.activo { border-color: var(--area, var(--acento)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--area, var(--acento)) 35%, transparent); }
+  .sp-hoy { padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border-left: 4px solid var(--area, var(--acento)); margin-bottom: 10px; }
+  .sp-chips { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+  .sp-lista { display: grid; gap: 10px; margin-top: 10px; }
+  .sp-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px;
+    border: 1px solid var(--borde); background: var(--panel-2); }
+  .sp-item.apagada { opacity: .6; }
+  .sp-ico { width: 64px; height: 64px; border-radius: 12px; display: grid; place-items: center; background: var(--panel); font-size: 2.1rem; overflow: hidden; }
+  .sp-ico img { width: 100%; height: 100%; object-fit: contain; }
+  .sp-item h4 { margin: 0 0 2px; font-size: 1.02rem; } .sp-item .ayuda { margin: 0; }
+  .sp-item .acciones { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+  .sp-efectos { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+  .sp-efectos button { display: grid; gap: 2px; justify-items: center; padding: 8px 4px; border-radius: 10px; font-size: .82rem; }
+  .sp-efectos button span { font-size: 1.4rem; } .sp-efectos button.activo { border-color: var(--area, var(--acento)); background: color-mix(in srgb, var(--area, var(--acento)) 18%, var(--panel-2)); }
+  .sp-emojis { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; } .sp-emojis button { font-size: 1.35rem; padding: 2px 6px; line-height: 1.2; }
+  .sp-dias { display: flex; gap: 6px; flex-wrap: wrap; } .sp-dias label { display: inline-flex; gap: 4px; align-items: center; }
+  .sp-medio { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .sp-medio img { max-height: 60px; max-width: 120px; border-radius: 8px; background: var(--panel); }
+  @media (max-width: 1000px) { .sp-rejilla { grid-template-columns: 1fr; } .sp-previa { position: static; } }
+  @media (max-width: 640px) { .sp-item { grid-template-columns: 48px 1fr; } .sp-ico { width: 48px; height: 48px; font-size: 1.6rem; } .sp-item .acciones { grid-column: 1 / -1; justify-content: flex-start; } }
   .pt-personalizar { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--borde); }
   .pt-personalizar .fila-p { display: flex; gap: 10px; align-items: center; }
   .pt-personalizar .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; flex: none; }
@@ -1047,6 +1073,39 @@
     </section>
   </div>
 
+  <div data-panel="sorpresas" hidden>
+    <div class="sp-rejilla">
+      <div>
+        <section>
+          <h2>🎄 Modo de temporada</h2>
+          <p class="ayuda">Decoración animada encima de las pantallas: nieve y luces en Navidad, murciélagos y telarañas en Halloween, confeti en Carnaval…
+            En <b>Automático</b> se pone sola según la fecha. No tapa nada importante y en las tablets no estorba al tocar.</p>
+          <div class="sp-hoy" id="sp-hoy"></div>
+          <div class="sp-temas" id="sp-temas"></div>
+          <div class="fila">
+            <label class="campo">Cuánta decoración<select id="sp-intensidad"><option value="suave">Poca (discreta)</option><option value="normal">Normal</option><option value="mucha">Mucha</option></select></label>
+            <label class="check" style="align-self:end"><input type="checkbox" id="sp-acento"> Cambiar el color de acento al del tema</label>
+          </div>
+          <p class="ayuda" style="margin:14px 0 4px"><b>Dónde se ve:</b></p>
+          <div class="sp-chips" id="sp-donde"></div>
+          <details style="margin-top:10px"><summary class="ayuda" style="cursor:pointer">Fechas del modo automático</summary><div id="sp-calendario" class="ayuda"></div></details>
+        </section>
+        <section style="margin-top:18px">
+          <h2>🥚 Sorpresas <span class="der"><button class="primario" id="sp-nueva">+ Nueva sorpresa</button></span></h2>
+          <p class="ayuda">Una imagen (también GIF animado), un emoji o un texto, con o sin sonido, que aparece con un efecto: cruza la pantalla,
+            rebota, llueve, sube como globos… Sale cada cierto tiempo, a horas fijas (por ejemplo, al empezar el recreo) o solo cuando la lanzas tú.</p>
+          <div class="sp-lista" id="sp-lista"></div>
+        </section>
+        <div class="acciones" style="margin-top:14px"><button class="primario" id="sp-guardar">Guardar</button><span class="ayuda" id="sp-estado"></span></div>
+      </div>
+      <aside class="sp-previa">
+        <label class="campo">Vista previa en<select id="sp-ver"></select></label>
+        <div class="di-previa" id="sp-marco"><iframe id="sp-ifr" title="Vista previa" tabindex="-1"></iframe></div>
+        <p class="ayuda">Aquí ves el modo de temporada y, con <b>▶ Ver</b>, cada sorpresa. No se guarda nada hasta que pulses «Guardar».</p>
+      </aside>
+    </div>
+  </div>
+
   <div data-panel="eventos" hidden>
     <section id="sec-lista-eventos">
       <h2>Eventos del centro <span class="der"><button class="primario" id="nuevo-evento">+ Nuevo evento</button></span></h2>
@@ -1677,7 +1736,8 @@ const AREAS = {
     ["archivo", "📁 Guardias desde archivo", "Opcional: subir un archivo con las guardias de un día concreto. Si no lo usas, las guardias salen del cuadrante."]] },
   anuncios: { color: "--c-anun", nombre: "Anuncios", subs: [
     ["noticias", "📰 Noticias", "Las noticias del centro que salen en las pantallas: texto, imágenes, vídeos y fechas de publicación."],
-    ["eventos", "📅 Eventos", "Los eventos propios del centro y los que llegan de la agenda de Raíces (estos, solo de lectura)."]] },
+    ["eventos", "📅 Eventos", "Los eventos propios del centro y los que llegan de la agenda de Raíces (estos, solo de lectura)."],
+    ["sorpresas", "🎉 Sorpresas y fiestas", "Imágenes, emojis, textos o sonidos que aparecen de vez en cuando en las pantallas (con su efecto), y los modos de Navidad, Halloween, Carnaval…"]] },
   config: { color: "--c-conf", nombre: "Configuración", subs: [
     ["estado", "🩺 Estado", "Si Raíces y las noticias de la web se están actualizando, cuántas pantallas hay conectadas y el registro de actividad."],
     ["pantallas", "📺 Pantallas del centro", "Qué muestra cada televisor: jefatura (faltas del profesorado), hall (noticias), sala de profesores (guardias)… y cómo poner cada ordenador."],
@@ -1724,6 +1784,7 @@ function abrirPestana(p) {
   if (p === "tiempo") cargarTiempoAdmin();
   if (p === "solar") cargarSolarAdmin();
   if (p === "pantallas") cargarPantallas();
+  if (p === "sorpresas") cargarSorpresas();
   if (p === "huelgas") cargarHuelgas();
   if (p === "copias") cargarCopias();
   if (p === "actualizar") cargarActualizacion();
@@ -4508,6 +4569,262 @@ function editarVistaParte(p) {
   no.addEventListener("click", cerrar);
   acc.append(ok, no); c.append(acc);
   velo.append(c); document.body.append(velo);
+}
+
+/* =================== sorpresas y fiestas =================== */
+let SP = null, spSucio = false, spPantallas = [];
+const SP_TEMAS = [["auto", "🗓️", "Automático", "según la fecha"], ["no", "🚫", "Desactivado", "sin decoración"],
+  ["navidad", "🎄", "Navidad", "nieve y luces"], ["halloween", "🎃", "Halloween", "murciélagos y telarañas"], ["carnaval", "🎭", "Carnaval", "confeti"],
+  ["sanvalentin", "💘", "San Valentín", "corazones"], ["primavera", "🌸", "Primavera", "pétalos y mariposas"], ["libro", "📚", "Día del Libro", "letras que caen"],
+  ["fincurso", "🎓", "Fin de curso", "confeti y globos"]];
+const SP_EFECTOS = [["cruzar", "➡️", "Cruza →"], ["cruzar-izq", "⬅️", "Cruza ←"], ["rebotar", "🏓", "Rebota"], ["lluvia", "🌧️", "Lluvia"],
+  ["subir", "🎈", "Sube (globos)"], ["aparecer", "💥", "Aparece en el centro"], ["asomarse", "👀", "Se asoma por abajo"], ["bailar", "💃", "Baila"]];
+const SP_EMOJIS = ["🦌", "🎅", "⛄", "🎁", "🎃", "👻", "🦇", "🕷️", "🎭", "🎊", "🎉", "💖", "🌸", "🦋", "🐝", "📚", "🎓", "☀️", "🚀", "🛸", "🐉", "🦖", "🐱", "🐶", "⚽", "🏀", "🍕", "🌈", "⭐", "🔔"];
+const SP_DIAS = ["L", "M", "X", "J", "V", "S", "D"];
+const spNombreDe = id => (spPantallas.find(x => x[0] === id) || [id, id])[1];
+const spTema = () => !SP ? "" : SP.temporada.modo === "auto" ? SP.hoy.auto : SP.temporada.modo === "no" ? "" : SP.temporada.modo;
+function spMarcar() { spSucio = true; $("sp-estado").textContent = "Hay cambios sin guardar"; }
+async function cargarSorpresas() {
+  if (spSucio && SP) return pintarSorpresas();
+  try {
+    const [d, pt] = await Promise.all([api("/api/sorpresas"), api("/api/pantallas")]);
+    SP = d;
+    spPantallas = pt.pantallas.map(p => [p.id, p.nombre, p.tipo === "parte" ? "/?pantalla=" + p.id : "/?pantalla=" + p.id])
+      .concat([["tablet-guardias", "Tablet de guardias", "/parte"], ["tablet-huelga", "Tablet de huelga", "/huelga"]]);
+  } catch (e) { return aviso(e.message, true); }
+  const sv = $("sp-ver"); sv.innerHTML = "";
+  spPantallas.forEach(([id, n]) => { const o = el("option", null, n); o.value = id; sv.append(o); });
+  sv.value = spPantallas.some(x => x[0] === "hall") ? "hall" : spPantallas[0][0];
+  spPrevia();
+  pintarSorpresas();
+}
+/* vista previa: cualquier pantalla o tablet, con lo que está sin guardar */
+let spListo = false;
+function spPrevia() {
+  const id = $("sp-ver").value, ruta = (spPantallas.find(x => x[0] === id) || [])[2] || "/";
+  const tablet = id.startsWith("tablet-"), marco = $("sp-marco"), ifr = $("sp-ifr");
+  marco.classList.toggle("tablet", tablet);
+  ifr.style.width = (tablet ? 1280 : 1920) + "px"; ifr.style.height = (tablet ? 800 : 1080) + "px";
+  spListo = false;
+  ifr.onload = () => { spEscalar(); setTimeout(() => { spListo = true; spEnviarTemporada(); }, 900); };
+  ifr.src = ruta + (ruta.includes("?") ? "&" : "?") + "vista=previa";
+}
+function spEscalar() { const ifr = $("sp-ifr"); ifr.style.transform = `scale(${$("sp-marco").clientWidth / parseInt(ifr.style.width || 1920)})`; }
+new ResizeObserver(() => spEscalar()).observe($("sp-marco"));
+$("sp-ver").addEventListener("change", spPrevia);
+function spEnviar(m) { try { $("sp-ifr").contentWindow.postMessage(m, location.origin); } catch (e) {} }
+function spEnviarTemporada() {
+  if (!SP || !spListo) return;
+  const t = SP.temporada, tema = spTema(), id = $("sp-ver").value;
+  spEnviar({ tipo: "fx-temporada", temporada: tema && t.pantallas.includes(id) ? { tema, intensidad: t.intensidad, acento: t.acento } : null });
+}
+function pintarSorpresas() {
+  const t = SP.temporada;
+  const tema = spTema(), nom = SP.nombres[tema] || "";
+  $("sp-hoy").innerHTML = "";
+  $("sp-hoy").append(t.modo === "no" ? "Ahora mismo: sin decoración." :
+    t.modo === "auto" ? (SP.hoy.auto ? `Hoy toca: ${SP.nombres[SP.hoy.auto]} (automático).` : "Hoy no toca ningún tema: las pantallas se ven como siempre.") :
+    `Puesto a mano: ${nom}, todos los días hasta que lo cambies.`);
+  const g = $("sp-temas"); g.innerHTML = "";
+  SP_TEMAS.forEach(([id, e, n, sub]) => {
+    const b = el("button", "sp-tema" + (t.modo === id ? " activo" : "")); b.type = "button";
+    const fe = SP.calendario.find(x => x.tema === id);
+    b.append(el("span", "e", e), el("b", null, n), el("small", null, fe ? `${fe.desde} – ${fe.hasta}` : sub));
+    b.title = sub; b.setAttribute("aria-pressed", t.modo === id);
+    b.addEventListener("click", () => { t.modo = id; spMarcar(); pintarSorpresas(); spEnviarTemporada(); });
+    g.append(b);
+  });
+  $("sp-intensidad").value = t.intensidad; $("sp-acento").checked = t.acento;
+  const d = $("sp-donde"); d.innerHTML = "";
+  spPantallas.forEach(([id, n]) => {
+    const l = el("label", "check"), x = el("input"); x.type = "checkbox"; x.checked = t.pantallas.includes(id);
+    x.addEventListener("change", () => { t.pantallas = t.pantallas.filter(z => z !== id).concat(x.checked ? [id] : []); spMarcar(); spEnviarTemporada(); });
+    l.append(x, " " + n); d.append(l);
+  });
+  $("sp-calendario").innerHTML = SP.calendario.map(c => `${SP.nombres[c.tema]}: del ${c.desde} al ${c.hasta}`).join(" · ") +
+    ". Carnaval cambia cada año (va con la Semana Santa).";
+  // lista
+  const lista = $("sp-lista"); lista.innerHTML = "";
+  if (!SP.sorpresas.length) lista.append(el("p", "ayuda", "Todavía no hay ninguna. Pulsa «+ Nueva sorpresa»."));
+  SP.sorpresas.forEach((h, i) => {
+    const it = el("div", "sp-item" + (h.activo ? "" : " apagada")), ic = el("div", "sp-ico");
+    if (h.muestra === "imagen" && h.imagen) { const im = el("img"); im.src = h.imagen; im.alt = ""; ic.append(im); }
+    else ic.textContent = h.muestra === "texto" ? "Aa" : h.muestra === "nada" ? "🔊" : h.emoji;
+    const c = el("div");
+    const ef = (SP_EFECTOS.find(x => x[0] === h.efecto) || ["", "", h.efecto])[2];
+    const cuando = h.cuando === "manual" ? "solo cuando la lances" : h.cuando === "horas" ? "a las " + h.horas.join(", ") :
+      `cada ${h.cada_min} min${h.aleatorio ? " (más o menos)" : ""}`;
+    const dias = h.dias.length === 7 ? "todos los días" : h.dias.length === 5 && h.dias.every(x => x < 5) ? "de lunes a viernes" : h.dias.map(x => SP_DIAS[x]).join(" ");
+    c.append(el("h4", null, h.nombre), el("p", "ayuda", `${ef}${h.sonido ? " · con sonido" : ""} · ${cuando}, ${dias}${h.desde || h.hasta ? ` (${h.desde || "…"}–${h.hasta || "…"})` : ""}`),
+      el("p", "ayuda", "En: " + (h.pantallas.length ? h.pantallas.map(spNombreDe).join(", ") : "ninguna pantalla todavía")));
+    const acc = el("div", "acciones");
+    const sw = el("button", "sw"); sw.type = "button"; sw.setAttribute("role", "switch"); sw.setAttribute("aria-checked", h.activo);
+    sw.append(el("i"), el("span", null, h.activo ? "Activa" : "Apagada"));
+    sw.addEventListener("click", () => { h.activo = !h.activo; spMarcar(); pintarSorpresas(); });
+    const ver = el("button", "mini", "▶ Ver"); ver.title = "Verla en la vista previa de la derecha";
+    ver.addEventListener("click", () => spEnviar({ tipo: "fx-sorpresa", sorpresa: h }));
+    const ya = el("button", "mini", "📣 Lanzar ahora"); ya.title = "Que salga ya en sus pantallas";
+    ya.addEventListener("click", async () => {
+      if (spSucio) return aviso("Guarda antes los cambios", true);
+      if (!h.pantallas.length) return aviso("Elige antes en qué pantallas sale", true);
+      try { await api("/api/sorpresas", { accion: "lanzar", id: h.id }); aviso(`«${h.nombre}» sale ahora en: ${h.pantallas.map(spNombreDe).join(", ")}`); }
+      catch (e) { aviso(e.message, true); }
+    });
+    const ed = el("button", "mini", "✏️ Editar"); ed.addEventListener("click", () => editarSorpresa(h, i));
+    const bo = el("button", "mini peligro", "Borrar");
+    bo.addEventListener("click", () => { if (confirm(`¿Borrar «${h.nombre}»?`)) { SP.sorpresas.splice(i, 1); spMarcar(); pintarSorpresas(); } });
+    acc.append(sw, ver, ya, ed, bo);
+    it.append(ic, c, acc); lista.append(it);
+  });
+}
+$("sp-intensidad").addEventListener("change", e => { SP.temporada.intensidad = e.target.value; spMarcar(); spEnviarTemporada(); });
+$("sp-acento").addEventListener("change", e => { SP.temporada.acento = e.target.checked; spMarcar(); spEnviarTemporada(); });
+$("sp-nueva").addEventListener("click", () => editarSorpresa({ nombre: "", activo: true, muestra: "emoji", emoji: "🦌", texto: "", imagen: "", sonido: "", volumen: 80,
+  efecto: "cruzar", tamano: "mediano", duracion: 8, cantidad: 12, zona: "aleatoria", pantallas: ["hall"], cuando: "cada", cada_min: 30, aleatorio: true,
+  horas: [], desde: "", hasta: "", dias: [0, 1, 2, 3, 4], fecha_desde: "", fecha_hasta: "" }, -1));
+$("sp-guardar").addEventListener("click", spGuardar);
+async function spGuardar() {
+  try {
+    SP = await api("/api/sorpresas", { datos: { temporada: SP.temporada, sorpresas: SP.sorpresas } });
+    spSucio = false; $("sp-estado").textContent = ""; pintarSorpresas();
+    aviso("Guardado. Las pantallas lo cogen solas en unos segundos."); return true;
+  } catch (e) { aviso(e.message, true); return false; }
+}
+function spSubir(archivo, cb) {
+  if (archivo.size > 8 * 1024 * 1024) return aviso("Como mucho 8 MB", true);
+  const x = new XMLHttpRequest();
+  x.open("POST", "/api/sorpresas/subir"); x.setRequestHeader("X-Subida", "1"); x.setRequestHeader("Content-Type", "application/octet-stream");
+  x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (e) {}
+    if (x.status === 200) cb(d); else aviso(d.error || "No se pudo subir", true); };
+  x.onerror = () => aviso("No se pudo subir (¿conexión?)", true);
+  x.send(archivo);
+}
+function editarSorpresa(orig, i) {
+  const h = JSON.parse(JSON.stringify(orig));
+  const velo = el("div", "tq-velo"), c = el("div", "tq-caja di-caja");
+  c.append(el("h2", null, i < 0 ? "🥚 Nueva sorpresa" : `🥚 Editar «${orig.nombre}»`),
+           el("p", "ayuda", "Elige qué aparece, cómo se mueve, dónde y cuándo. Pulsa «▶ Ver el efecto» para verlo a la derecha."));
+  const cuerpo = el("div", "di-cuerpo"), ctrl = el("div", "di-ctrl");
+  // vista previa propia
+  const pv = el("div", "di-previa-caja"), selv = el("select"), marco = el("div", "di-previa"), ifr = el("iframe");
+  spPantallas.forEach(([id, n]) => { const o = el("option", null, n); o.value = id; selv.append(o); });
+  selv.value = h.pantallas[0] || "hall";
+  ifr.title = "Vista previa"; ifr.tabIndex = -1;
+  const cargarPv = () => { const id = selv.value, r = (spPantallas.find(x => x[0] === id) || [])[2] || "/", tb = id.startsWith("tablet-");
+    marco.classList.toggle("tablet", tb); ifr.style.width = (tb ? 1280 : 1920) + "px"; ifr.style.height = (tb ? 800 : 1080) + "px";
+    ifr.src = r + (r.includes("?") ? "&" : "?") + "vista=previa"; };
+  const escalar = () => { ifr.style.transform = `scale(${marco.clientWidth / parseInt(ifr.style.width || 1920)})`; };
+  ifr.addEventListener("load", () => { escalar(); setTimeout(probar, 900); });
+  const ro = new ResizeObserver(escalar); ro.observe(marco);
+  selv.addEventListener("change", cargarPv);
+  const bv = el("button", "primario", "▶ Ver el efecto"); bv.type = "button";
+  const probar = () => { try { ifr.contentWindow.postMessage({ tipo: "fx-sorpresa", sorpresa: h }, location.origin); } catch (e) {} };
+  bv.addEventListener("click", probar);
+  const lv = el("label", "campo", "Ver en"); lv.append(selv);
+  marco.append(ifr); pv.append(lv, marco, bv, el("p", "ayuda", "Si tiene sonido, también suena aquí."));
+  const campo = (txt, nodo) => { const l = el("label", "campo", txt); l.append(nodo); return l; };
+  const sel = (k, ops, fn) => { const x = el("select"); ops.forEach(([v, t]) => { const o = el("option", null, t); o.value = v; x.append(o); }); x.value = h[k];
+    x.addEventListener("change", () => { h[k] = isNaN(+x.value) || x.value === "" ? x.value : +x.value; fn && fn(); }); return x; };
+  function pintar() {
+    ctrl.innerHTML = "";
+    const no = el("input"); no.maxLength = 50; no.value = h.nombre; no.placeholder = "por ejemplo «Reno navideño»"; no.addEventListener("input", () => { h.nombre = no.value; });
+    ctrl.append(campo("Nombre (para ti)", no), el("h3", null, "1. Qué aparece"));
+    ctrl.append(campo("Tipo", sel("muestra", [["emoji", "Un emoji"], ["imagen", "Una imagen o GIF (la subes tú)"], ["texto", "Un texto"], ["nada", "Nada: solo un sonido"]], pintar)));
+    if (h.muestra === "emoji") {
+      const em = el("input"); em.maxLength = 16; em.value = h.emoji; em.style.fontSize = "1.6rem"; em.addEventListener("input", () => { h.emoji = em.value; });
+      const pk = el("div", "sp-emojis");
+      SP_EMOJIS.forEach(x => { const b = el("button", "mini", x); b.type = "button"; b.addEventListener("click", () => { h.emoji = x; em.value = x; probar(); }); pk.append(b); });
+      ctrl.append(campo("Emoji (puedes poner varios seguidos)", em), pk);
+    } else if (h.muestra === "imagen") {
+      const caja = el("div", "sp-medio"), f = el("input"); f.type = "file"; f.accept = "image/png,image/jpeg,image/gif,image/webp";
+      if (h.imagen) { const im = el("img"); im.src = h.imagen; im.alt = ""; caja.append(im); }
+      f.addEventListener("change", () => f.files[0] && spSubir(f.files[0], d => { h.imagen = d.url; pintar(); probar(); }));
+      caja.append(f); ctrl.append(campo("Imagen (PNG con fondo transparente o GIF animado quedan mejor · máx. 8 MB)", caja));
+    } else if (h.muestra === "texto") {
+      const tx = el("input"); tx.maxLength = 80; tx.value = h.texto; tx.placeholder = "por ejemplo «¡Feliz viernes!»"; tx.addEventListener("input", () => { h.texto = tx.value; });
+      ctrl.append(campo("Texto", tx));
+    }
+    // sonido
+    const cs = el("div", "sp-medio"), fs = el("input"); fs.type = "file"; fs.accept = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.wav";
+    if (h.sonido) {
+      const au = el("audio"); au.controls = true; au.src = h.sonido; au.style.height = "36px";
+      const q = el("button", "mini", "Quitar sonido"); q.type = "button"; q.addEventListener("click", () => { h.sonido = ""; pintar(); });
+      cs.append(au, q);
+    }
+    fs.addEventListener("change", () => fs.files[0] && spSubir(fs.files[0], d => { h.sonido = d.url; pintar(); }));
+    cs.append(fs);
+    const vol = el("input"); vol.type = "range"; vol.min = 0; vol.max = 100; vol.value = h.volumen; vol.addEventListener("input", () => { h.volumen = +vol.value; });
+    ctrl.append(campo("Sonido (opcional: MP3, OGG o WAV, cortito)", cs));
+    if (h.sonido) ctrl.append(campo("Volumen", vol));
+    // efecto
+    ctrl.append(el("h3", null, "2. Cómo se mueve"));
+    const ge = el("div", "sp-efectos");
+    SP_EFECTOS.forEach(([v, e, t]) => { const b = el("button", h.efecto === v ? "activo" : ""); b.type = "button"; b.append(el("span", null, e), t);
+      b.addEventListener("click", () => { h.efecto = v; pintar(); probar(); }); ge.append(b); });
+    ctrl.append(ge);
+    const fila = el("div", "fila");
+    fila.append(campo("Tamaño", sel("tamano", [["pequeno", "Pequeño"], ["mediano", "Mediano"], ["grande", "Grande"], ["enorme", "Enorme"]])));
+    const du = el("input"); du.type = "number"; du.min = 2; du.max = 60; du.value = h.duracion; du.addEventListener("input", () => { h.duracion = +du.value || 8; });
+    fila.append(campo("Cuánto dura (segundos)", du));
+    if (["lluvia", "subir"].includes(h.efecto)) {
+      const ca = el("input"); ca.type = "number"; ca.min = 1; ca.max = 40; ca.value = h.cantidad; ca.addEventListener("input", () => { h.cantidad = +ca.value || 12; });
+      fila.append(campo("Cuántos", ca));
+    }
+    if (["cruzar", "cruzar-izq", "bailar", "asomarse"].includes(h.efecto))
+      fila.append(campo(h.efecto === "asomarse" ? "Por dónde" : "A qué altura", sel("zona", h.efecto === "asomarse" ?
+        [["aleatoria", "En cualquier sitio"], ["centro", "En el centro"], ["arriba", "A un lado"]] : [["aleatoria", "Cada vez en un sitio"], ["arriba", "Arriba"], ["centro", "En medio"], ["abajo", "Abajo"]])));
+    ctrl.append(fila);
+    // dónde
+    ctrl.append(el("h3", null, "3. Dónde sale"));
+    const dn = el("div", "sp-chips");
+    spPantallas.forEach(([id, n]) => { const l = el("label", "check"), x = el("input"); x.type = "checkbox"; x.checked = h.pantallas.includes(id);
+      x.addEventListener("change", () => { h.pantallas = h.pantallas.filter(z => z !== id).concat(x.checked ? [id] : []); }); l.append(x, " " + n); dn.append(l); });
+    ctrl.append(dn);
+    // cuándo
+    ctrl.append(el("h3", null, "4. Cuándo sale"));
+    ctrl.append(campo("Cuándo", sel("cuando", [["cada", "Cada cierto tiempo"], ["horas", "A horas fijas (por ejemplo, al empezar el recreo)"], ["manual", "Solo cuando la lance desde aquí (📣)"]], pintar)));
+    if (h.cuando === "cada") {
+      const f2 = el("div", "fila"), cm = el("input"); cm.type = "number"; cm.min = 1; cm.max = 600; cm.value = h.cada_min; cm.addEventListener("input", () => { h.cada_min = +cm.value || 30; });
+      const al = el("label", "check"), ax = el("input"); ax.type = "checkbox"; ax.checked = h.aleatorio; ax.addEventListener("change", () => { h.aleatorio = ax.checked; });
+      al.append(ax, " Un poco al azar (para que no se sepa cuándo)"); al.style.alignSelf = "end";
+      f2.append(campo("Cada (minutos)", cm), al); ctrl.append(f2);
+    }
+    if (h.cuando === "horas") {
+      const ho = el("input"); ho.value = h.horas.join(", "); ho.placeholder = "11:00, 14:10";
+      ho.addEventListener("input", () => { h.horas = ho.value.split(/[,\s;]+/).map(x => x.trim().replace(/^(\d):/, "0$1:")).filter(x => /^\d\d:\d\d$/.test(x)); });
+      ctrl.append(campo("A estas horas (separadas por comas)", ho));
+    }
+    if (h.cuando !== "manual") {
+      const dd = el("div", "sp-dias");
+      SP_DIAS.forEach((t, k) => { const l = el("label"), x = el("input"); x.type = "checkbox"; x.checked = h.dias.includes(k);
+        x.addEventListener("change", () => { h.dias = h.dias.filter(z => z !== k).concat(x.checked ? [k] : []).sort(); }); l.append(x, t); dd.append(l); });
+      const f3 = el("div", "fila"), de = el("input"), ha = el("input"); de.type = ha.type = "time"; de.value = h.desde; ha.value = h.hasta;
+      de.addEventListener("input", () => { h.desde = de.value; }); ha.addEventListener("input", () => { h.hasta = ha.value; });
+      f3.append(campo("Desde las (vacío = siempre)", de), campo("Hasta las", ha));
+      ctrl.append(campo("Días", dd), f3);
+    }
+    const f4 = el("div", "fila"), fd = el("input"), fh = el("input"); fd.type = fh.type = "date"; fd.value = h.fecha_desde; fh.value = h.fecha_hasta;
+    fd.addEventListener("input", () => { h.fecha_desde = fd.value; }); fh.addEventListener("input", () => { h.fecha_hasta = fh.value; });
+    f4.append(campo("Desde el día (opcional)", fd), campo("Hasta el día", fh));
+    ctrl.append(f4);
+  }
+  pintar();
+  cuerpo.append(ctrl, pv); c.append(cuerpo);
+  const acc = el("div", "acciones"), ok = el("button", "primario", "Guardar"), cancelar = el("button", null, "Cancelar");
+  const cerrar = () => { ro.disconnect(); velo.remove(); };
+  ok.addEventListener("click", async () => {
+    h.nombre = (h.nombre || "").trim() || (h.muestra === "texto" ? h.texto : h.muestra === "emoji" ? "Sorpresa " + h.emoji : "Sorpresa");
+    if (h.muestra === "imagen" && !h.imagen) return aviso("Sube la imagen", true);
+    if (h.muestra === "nada" && !h.sonido) return aviso("Si no se ve nada, sube un sonido", true);
+    if (h.cuando === "horas" && !h.horas.length) return aviso("Escribe a qué horas sale (por ejemplo 11:00)", true);
+    const antes = SP.sorpresas.slice();
+    if (i < 0) SP.sorpresas.push(h); else SP.sorpresas[i] = h;
+    if (await spGuardar()) cerrar(); else SP.sorpresas = antes;
+  });
+  cancelar.addEventListener("click", cerrar);
+  acc.append(ok, cancelar); c.append(acc);
+  velo.append(c); document.body.append(velo);
+  cargarPv();
 }
 
 /* =================== usuarios =================== */

@@ -442,6 +442,17 @@ acento, tamaño de letra y título propios («como el resto del centro» si no s
 guardias y la de huelga tienen su título, tamaño de letra, un mensaje fijo arriba y sus colores (se guardan en
 `datos_centro/tablets.json`).
 
+## Publicar una actualización (ventana «Publicar TrigoTV»)
+
+En el ordenador donde se hacen los cambios: doble clic en `herramientas\publicar.bat` (o en el acceso directo
+«Publicar TrigoTV» del escritorio, que la propia ventana crea). La ventana:
+
+1. Comprueba la clave de firma, Git, GitHub CLI con la sesión iniciada y si la última versión llegó a GitHub
+   (si no, **Publicarla ahora** la sube con un clic).
+2. Enseña qué archivos del programa cambian desde la última actualización.
+3. Escribes qué cambia y pulsas **🚀 Publicar la actualización**: carpeta nueva en `actualizaciones\`, código a
+   GitHub y `.ttu` en Releases. Al terminar dice qué ha ido bien y qué no (con «Ver detalles»).
+
 ## Actualizaciones automáticas (vienen activadas)
 
 El servidor mira cada 6 horas las Releases de `ajmartostorres-hub/Trigo_Tv` (las publica `herramientas\publicar.bat`), descarga

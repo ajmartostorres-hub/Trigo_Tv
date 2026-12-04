@@ -205,6 +205,7 @@ if (PREVIA_TABLET) {
 <div class="toast" id="toast" hidden></div>
 
 <script src="/sonido.js"></script>
+<script src="/sorpresas.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 function el(tag, clase, texto) { const e = document.createElement(tag); if (clase) e.className = clase; if (texto != null) e.textContent = texto; return e; }
@@ -491,7 +492,9 @@ function nuevaVersion(e) {
   return false;
 }
 cargarTablet();
+if (window.TrigoFx) TrigoFx.iniciar("tablet-guardias", { previa: PREVIA_TABLET });
 if (window.EventSource) { const es = new EventSource("sse"); es.addEventListener("parte", cargar); es.addEventListener("hola", e => { if (!nuevaVersion(e)) cargar(); }); es.addEventListener("tablets", () => { cargarTema(); cargarTablet(); });
+  es.addEventListener("sorpresas", () => window.TrigoFx && TrigoFx.recargar());
   es.addEventListener("probarsonido-tablet", () => window.TrigoSonido && TrigoSonido.probar(P && P.ajustes && P.ajustes.sonido, "Prueba de sonido de la tablet de guardias.")); }
 setInterval(() => { const h = new Date().getHours(); if (h === 3) location.reload(); }, 3600000);   // un día nuevo
 cargar();

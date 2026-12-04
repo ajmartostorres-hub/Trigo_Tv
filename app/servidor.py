@@ -71,6 +71,7 @@ import avisos as mod_avisos  # noqa: E402
 import informes as mod_informes  # noqa: E402
 import perfiles as mod_perfiles  # noqa: E402
 import sonido as mod_sonido  # noqa: E402
+import sorpresas as mod_sorpresas  # noqa: E402
 import huelgas as mod_huelgas  # noqa: E402
 import horario as mod_horario  # noqa: E402
 import copias as mod_copias  # noqa: E402
@@ -952,6 +953,23 @@ class Manejador(BaseHTTPRequestHandler):
             pf = self.perfil(rol) if rol else None
             return self.json(200, self.server.perfiles.tema(pedido, pf, self.server.apariencia.datos))
 
+        if ruta == "/datos/sorpresas.json":  # sorpresas y temporada de esta pantalla o tablet (nada del profesorado)
+            if not rol:
+                return self.json(401, {"error": "Sesión no iniciada"})
+            q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+            pedido = (q.get("pantalla") or [""])[0]
+            if pedido in ("tablet-guardias", "tablet-huelga"):
+                pid = pedido
+            else:
+                pf = self.perfil(rol)
+                pid = pf["id"] if pf else "general"
+            return self.json(200, self.server.sorpresas.para_pantalla(pid))
+
+        if ruta == "/api/sorpresas":
+            if rol != "admin":
+                return self.json(403, {"error": "Solo administradores"})
+            return self.json(200, self.server.sorpresas.resumen())
+
         if ruta == "/datos/tablet.json":     # título, letra y mensaje de la tablet de guardias o la de huelga
             if not rol:
                 return self.json(401, {"error": "Sesión no iniciada"})
@@ -1098,6 +1116,8 @@ class Manejador(BaseHTTPRequestHandler):
 
         if ruta == "/sonido.js":                       # sonido de guardias (tablet, jefatura, sala de profesores)
             return self.responder(200, mod_sonido.JS.encode("utf-8"), TIPOS[".js"])
+        if ruta == "/sorpresas.js":                    # sorpresas y modos de temporada de las pantallas
+            return self.responder(200, mod_sorpresas.JS.encode("utf-8"), TIPOS[".js"])
 
         if ruta.startswith("/tablet/"):               # enlace QR para preparar una tablet: entra sola y se queda
             return self.entrar_tablet(ruta.rsplit("/", 1)[1])
@@ -1134,6 +1154,8 @@ class Manejador(BaseHTTPRequestHandler):
         ruta = urllib.parse.urlsplit(self.path).path
         if ruta == "/api/subir":
             return self.api_subir()
+        if ruta == "/api/sorpresas/subir":            # imagen o sonido de una sorpresa
+            return self.api_subir(clases=("imagen", "audio"), max_mb=8)
         if ruta == "/api/guardias/subir":
             return self.api_subir_guardias()
         if ruta == "/api/profesores/subir":
@@ -1532,6 +1554,19 @@ class Manejador(BaseHTTPRequestHandler):
             avisador.enviar("parte")
             return self.json(200, {"ok": True, **self.datos_pantallas()})
 
+        if ruta == "/api/sorpresas":
+            try:
+                if datos.get("accion") == "lanzar":
+                    self.server.sorpresas.lanzar(str(datos.get("id") or ""))
+                    avisador.enviar("sorpresas")
+                    return self.json(200, {"ok": True})
+                self.server.sorpresas.guardar(datos.get("datos"))
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
+            log.info("%s ha cambiado las sorpresas y el modo de temporada", usuario)
+            avisador.enviar("sorpresas")
+            return self.json(200, self.server.sorpresas.resumen())
+
         if ruta == "/api/pantallas" and datos.get("accion") == "vista_tema":     # vista previa de colores sin guardar
             asp = mod_perfiles.limpiar_aspecto(datos.get("aspecto"))
             a = mod_perfiles.Perfiles.apariencia({"tipo": "vista", "aspecto": asp}, self.server.apariencia.datos)
@@ -1800,7 +1835,7 @@ class Manejador(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
-    def api_subir(self):
+    def api_subir(self, clases=("imagen", "video"), max_mb=None):
         usuario, rol = self.quien()
         longitud = int(self.headers.get("Content-Length") or 0)
         # Cabecera propia obligatoria: un formulario de otra web no puede enviarla (protección CSRF)
@@ -1812,11 +1847,11 @@ class Manejador(BaseHTTPRequestHandler):
             self.close_connection = True
             return self.json(403, {"error": "Solo administradores"})
         try:
-            r = contenido.guardar_subida(self.rfile, longitud, DIR / "medios", self.cfg["max_subida_mb"] * 1024 * 1024)
+            r = contenido.guardar_subida(self.rfile, longitud, DIR / "medios", (max_mb or self.cfg["max_subida_mb"]) * 1024 * 1024, clases)
         except ValueError as e:
             self.close_connection = True
             return self.json(400, {"error": str(e)})
-        log.info("%s ha subido %s (%.1f MB)", usuario, "una imagen" if r["tipo"] == "imagen" else "un vídeo", r["bytes"] / 1048576)
+        log.info("%s ha subido %s (%.1f MB)", usuario, {"imagen": "una imagen", "audio": "un sonido"}.get(r["tipo"], "un vídeo"), r["bytes"] / 1048576)
         return self.json(200, r)
 
     def api_subir_profesores(self, cuadrante=False):
@@ -2137,6 +2172,8 @@ def recargar_datos(servidor):
     servidor.usuarios = Usuarios(DIR / "usuarios.json")
     servidor.apariencia = contenido.Apariencia(DIR / "apariencia.json")
     servidor.noticias = contenido.NoticiasPropias(DIR / "noticias_centro.json", DIR / "medios")
+    servidor.sorpresas = mod_sorpresas.Sorpresas(DIR / "sorpresas.json")
+    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso()
     servidor.eventos = contenido.EventosPropios(DIR / "eventos_centro.json")
     servidor.guardias = mod_guardias.Guardias(DIR)
     servidor.parte = mod_parte.Parte(DIR, lambda: servidor.guardias.franjas,
@@ -2148,7 +2185,7 @@ def recargar_datos(servidor):
     servidor.puesta = mod_puesta.Puesta(DIR, servidor)
     servidor.avisos.parte = servidor.parte
     servidor.redes_pantalla = [ipaddress.ip_network(r, strict=False) for r in cfg.get("redes_pantalla", [])]
-    for canal in ("recargar", "parte", "guardias", "huelga", "eventos", "noticias", "apariencia"):
+    for canal in ("recargar", "parte", "guardias", "huelga", "eventos", "noticias", "apariencia", "sorpresas"):
         try:
             avisador.enviar(canal)
         except Exception:
@@ -2173,6 +2210,8 @@ def arrancar(cfg, usuarios=None):
     servidor.bloqueos = Bloqueos()
     servidor.apariencia = contenido.Apariencia(DIR / "apariencia.json")
     servidor.noticias = contenido.NoticiasPropias(DIR / "noticias_centro.json", DIR / "medios")
+    servidor.sorpresas = mod_sorpresas.Sorpresas(DIR / "sorpresas.json")
+    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso()
     servidor.eventos = contenido.EventosPropios(DIR / "eventos_centro.json")
     servidor.guardias = mod_guardias.Guardias(DIR)
     servidor.tiempo = mod_tiempo.Tiempo(DATOS, cfg, lambda: avisador.enviar("tiempo"))
@@ -2228,7 +2267,7 @@ def arrancar(cfg, usuarios=None):
     def limpieza_diaria():
         while True:
             try:
-                servidor.noticias.limpiar_huerfanos()
+                servidor.noticias.limpiar_huerfanos(otros_en_uso=servidor.sorpresas.medios_en_uso())
             except Exception:
                 log.exception("Error limpiando archivos subidos sin usar")
             time.sleep(6 * 3600)

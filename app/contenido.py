@@ -193,8 +193,9 @@ TIPOS_MEDIO = {
     # ext: (mime, clase)
     "jpg": ("image/jpeg", "imagen"), "png": ("image/png", "imagen"), "gif": ("image/gif", "imagen"),
     "webp": ("image/webp", "imagen"), "mp4": ("video/mp4", "video"), "webm": ("video/webm", "video"),
+    "mp3": ("audio/mpeg", "audio"), "ogg": ("audio/ogg", "audio"), "wav": ("audio/wav", "audio"),   # solo sorpresas
 }
-RE_MEDIO = re.compile(r"^/medios/([a-f0-9]{32})\.(jpg|png|gif|webp|mp4|webm)$")
+RE_MEDIO = re.compile(r"^/medios/([a-f0-9]{32})\.(jpg|png|gif|webp|mp4|webm|mp3|ogg|wav)$")
 
 
 def detectar_tipo(cabecera: bytes):
@@ -211,10 +212,16 @@ def detectar_tipo(cabecera: bytes):
         return "mp4"
     if cabecera.startswith(b"\x1a\x45\xdf\xa3"):
         return "webm"
+    if cabecera.startswith(b"ID3") or (len(cabecera) > 1 and cabecera[0] == 0xFF and cabecera[1] & 0xE0 == 0xE0):
+        return "mp3"
+    if cabecera.startswith(b"OggS"):
+        return "ogg"
+    if cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WAVE":
+        return "wav"
     return None
 
 
-def guardar_subida(entrada, longitud: int, carpeta: Path, max_bytes: int) -> dict:
+def guardar_subida(entrada, longitud: int, carpeta: Path, max_bytes: int, clases=("imagen", "video")) -> dict:
     """Lee `longitud` bytes de `entrada` y los guarda en `carpeta` con nombre aleatorio.
     Lanza ValueError si no es un tipo permitido o supera el tamaño."""
     if longitud <= 0:
@@ -224,6 +231,8 @@ def guardar_subida(entrada, longitud: int, carpeta: Path, max_bytes: int) -> dic
     carpeta.mkdir(parents=True, exist_ok=True)
     cabecera = entrada.read(min(64, longitud))
     ext = detectar_tipo(cabecera)
+    if ext and TIPOS_MEDIO[ext][1] not in clases:
+        ext = None
     if not ext:
         # vaciar lo que quede para que la conexión no se quede a medias
         restante = longitud - len(cabecera)
@@ -232,7 +241,8 @@ def guardar_subida(entrada, longitud: int, carpeta: Path, max_bytes: int) -> dic
             if not trozo:
                 break
             restante -= len(trozo)
-        raise ValueError("Formato no permitido. Usa imágenes JPG, PNG, GIF o WEBP, o vídeos MP4 o WEBM.")
+        raise ValueError("Formato no permitido. Usa imágenes JPG, PNG, GIF o WEBP" +
+                         (", o sonidos MP3, OGG o WAV." if "audio" in clases else ", o vídeos MP4 o WEBM."))
     nombre = f"{secrets.token_hex(16)}.{ext}"
     tmp = carpeta / (nombre + ".subiendo")
     try:
@@ -375,19 +385,21 @@ class NoticiasPropias:
             self._lista.insert(j, self._lista.pop(i))
             _guardar(self.ruta, self._lista)
 
+    otros_en_uso = staticmethod(lambda: set())          # lo pone el servidor: archivos que usan las sorpresas
+
     def _limpiar_medios(self, urls: set):
-        """Borra los archivos que ya no usa ninguna noticia."""
+        """Borra los archivos que ya no usa ninguna noticia (ni ninguna sorpresa)."""
         if not urls:
             return
-        en_uso = {m.get("url") for x in self._lista for m in x.get("medios", [])}
+        en_uso = {m.get("url") for x in self._lista for m in x.get("medios", [])} | self.otros_en_uso()
         for u in urls - en_uso:
             r = RE_MEDIO.match(u)
             if r:
                 (self.medios / f"{r.group(1)}.{r.group(2)}").unlink(missing_ok=True)
 
-    def limpiar_huerfanos(self, edad_min_seg=24 * 3600):
-        """Borra subidas que nunca llegaron a usarse en una noticia (tras un día)."""
-        en_uso = {m.get("url") for x in self._lista for m in x.get("medios", [])}
+    def limpiar_huerfanos(self, edad_min_seg=24 * 3600, otros_en_uso=()):
+        """Borra subidas que nunca llegaron a usarse en una noticia ni en una sorpresa (tras un día)."""
+        en_uso = {m.get("url") for x in self._lista for m in x.get("medios", [])} | set(otros_en_uso)
         ahora = time.time()
         for f in self.medios.glob("*"):
             url = f"/medios/{f.name}"

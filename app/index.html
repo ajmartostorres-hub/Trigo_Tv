@@ -383,6 +383,7 @@
 <div class="aviso" id="aviso">Sin conexión con el servidor · mostrando últimos datos</div>
 
 <script src="/sonido.js"></script>
+<script src="/sorpresas.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const VISTA_PREVIA = new URLSearchParams(location.search).get("vista") === "previa";
@@ -1238,6 +1239,7 @@ function conectarAvisos() {
   es.addEventListener("tiempo", cargarTiempo);
   es.addEventListener("solar", cargarSolar);
   es.addEventListener("recargar", () => location.reload());
+  es.addEventListener("sorpresas", () => window.TrigoFx && TrigoFx.recargar());
   const id = (A.perfil && A.perfil.id) || PANTALLA;
   if (id) es.addEventListener("probarsonido-" + id, () => window.TrigoSonido && TrigoSonido.probar(A.sonido, "Prueba de sonido de la pantalla " + ((A.perfil && A.perfil.nombre) || "") + "."));
   es.onerror = () => { $("aviso").style.display = "block"; };
@@ -1256,6 +1258,7 @@ if (VISTA_PREVIA) {
 (async () => {
   await iniciarSesion();
   await cargarApariencia();
+  if (window.TrigoFx) TrigoFx.iniciar(PANTALLA, { previa: VISTA_PREVIA });     // sorpresas y modo de temporada
   reloj(); setInterval(reloj, 1000);
   await cargarGuardias();
   await cargarTiempo();
