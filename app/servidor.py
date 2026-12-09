@@ -28,6 +28,7 @@ import getpass
 import html
 import ipaddress
 import base64
+import io
 import json
 import logging
 import os
@@ -379,6 +380,40 @@ def guardar_config_claves(cambios: dict):
 
 
 REPO_OFICIAL = "ajmartostorres-hub/Trigo_Tv"
+
+
+CADA_ACT = (10, 30, 60, 180, 360)            # cada cuántos minutos se mira GitHub
+
+
+def conf_auto(c: dict) -> dict:
+    """Lo que ve el programador de actualizaciones (actualizar.py, que no se actualiza solo). El modo «ya» (instalar en
+    cuanto se publique, a cualquier hora) se le pasa como «instalar» a la hora del minuto siguiente."""
+    c = dict(c)
+    if c.get("modo") == "ya":
+        from datetime import timedelta
+        c.update(modo="instalar", hora=(datetime.now() + timedelta(minutes=1)).strftime("%H:%M"))
+    return c
+
+
+class AutoActualizacion(mod_actualizar.Automatica):
+    """La de actualizar.py, más: buscar cada X minutos (no solo cada 6 horas) e instalar en cuanto aparezca."""
+
+    def __init__(self, *a, cfg=None, **k):
+        super().__init__(*a, **k)
+        self._cfg = cfg if cfg is not None else {}
+
+    @property
+    def CADA(self):
+        try:
+            return int((self._cfg.get("actualizacion_auto") or {}).get("cada_min", 360)) * 60 - 30
+        except Exception:
+            return 6 * 3600
+
+    def comprobar(self, manual=False):
+        e = super().comprobar(manual)
+        if (self._cfg.get("actualizacion_auto") or {}).get("modo") == "ya" and e.get("programada"):
+            threading.Timer(75, self.ya.set).start()           # no esperar a la siguiente vuelta (10 min): instalar ya
+        return e
 
 
 def preparar_actualizacion_auto(cfg):
@@ -965,6 +1000,11 @@ class Manejador(BaseHTTPRequestHandler):
                 pid = pf["id"] if pf else "general"
             return self.json(200, self.server.sorpresas.para_pantalla(pid))
 
+        if ruta == "/api/logos":
+            if rol != "admin":
+                return self.json(403, {"error": "Solo administradores"})
+            return self.json(200, self.server.logos.datos())
+
         if ruta == "/api/sorpresas":
             if rol != "admin":
                 return self.json(403, {"error": "Solo administradores"})
@@ -1116,6 +1156,12 @@ class Manejador(BaseHTTPRequestHandler):
 
         if ruta == "/sonido.js":                       # sonido de guardias (tablet, jefatura, sala de profesores)
             return self.responder(200, mod_sonido.JS.encode("utf-8"), TIPOS[".js"])
+        if ruta in ("/icono.png", "/icono-original.png"):    # el logo de prueba que esté en uso, o el de siempre
+            act = self.server.logos.archivo_activo() if ruta == "/icono.png" else None
+            if act:
+                return self.responder(200, act[0].read_bytes(), act[1])
+            return self.responder(200, (RECURSOS / "icono.png").read_bytes(), "image/png")
+
         if ruta == "/sorpresas.js":                    # sorpresas y modos de temporada de las pantallas
             return self.responder(200, mod_sorpresas.JS.encode("utf-8"), TIPOS[".js"])
 
@@ -1154,6 +1200,8 @@ class Manejador(BaseHTTPRequestHandler):
         ruta = urllib.parse.urlsplit(self.path).path
         if ruta == "/api/subir":
             return self.api_subir()
+        if ruta == "/api/logos/vectorial":             # logo de Adobe Illustrator (.ai) o PDF → PNG
+            return self.api_logo_vectorial()
         if ruta == "/api/sorpresas/subir":            # imagen o sonido de una sorpresa
             return self.api_subir(clases=("imagen", "audio"), max_mb=8)
         if ruta == "/api/guardias/subir":
@@ -1423,9 +1471,15 @@ class Manejador(BaseHTTPRequestHandler):
                     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", hora):
                         raise ValueError("Revisa la hora de instalación")
                     modo = datos.get("modo", c["modo"])
-                    if modo not in ("instalar", "avisar"):
+                    if modo not in ("instalar", "ya", "avisar"):
                         raise ValueError("Modo no válido")
-                    c.update(activa=bool(datos.get("activa", c["activa"])), repo=repo, hora=hora, modo=modo)
+                    try:
+                        cada = int(datos.get("cada_min", c.get("cada_min", 360)))
+                    except (TypeError, ValueError):
+                        cada = 360
+                    if cada not in CADA_ACT:
+                        raise ValueError("Cada cuánto buscar: valor no válido")
+                    c.update(activa=bool(datos.get("activa", c["activa"])), repo=repo, hora=hora, modo=modo, cada_min=cada)
                     if c["activa"] and not repo:
                         raise ValueError("Para activarla, pon el repositorio de GitHub")
                     self.server.auto_act.guardar_conf(c)
@@ -1555,6 +1609,16 @@ class Manejador(BaseHTTPRequestHandler):
             avisador.enviar("apariencia")
             avisador.enviar("parte")
             return self.json(200, {"ok": True, **self.datos_pantallas()})
+
+        if ruta == "/api/logos":
+            try:
+                r = self.server.logos.cambiar(str(datos.get("accion") or ""), str(datos.get("url") or ""), datos.get("nombre") or "")
+            except ValueError as e:
+                return self.json(400, {"error": str(e)})
+            if datos.get("accion") in ("usar", "quitar"):
+                log.info("%s ha cambiado el logo (%s)", usuario, r["activo"] or "el de siempre")
+                avisador.enviar("recargar")                # las pantallas se recargan con el logo nuevo
+            return self.json(200, r)
 
         if ruta == "/api/sorpresas":
             try:
@@ -1845,6 +1909,34 @@ class Manejador(BaseHTTPRequestHandler):
                     restante -= len(trozo)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def api_logo_vectorial(self):
+        usuario, rol = self.quien()
+        origen = self.headers.get("Origin")
+        if self.headers.get("X-Subida") != "1" or (origen and urllib.parse.urlsplit(origen).netloc != self.headers.get("Host")):
+            self.close_connection = True
+            return self.json(403, {"error": "Petición no permitida"})
+        if rol != "admin":
+            self.close_connection = True
+            return self.json(403, {"error": "Solo administradores"})
+        try:
+            longitud = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            longitud = 0
+        if not 0 < longitud <= 60 * 1024 * 1024:
+            return self.json(400, {"error": "El archivo está vacío o pasa de 60 MB"})
+        nombre = urllib.parse.unquote(self.headers.get("X-Nombre") or "logo")[:80]
+        try:
+            png = contenido.logo_de_vectorial(self.rfile.read(longitud))
+            r = contenido.guardar_subida(io.BytesIO(png), len(png), DIR / "medios", 20 * 1024 * 1024, ("imagen",))
+            datos = self.server.logos.cambiar("anadir", r["url"], Path(nombre).stem)
+        except ValueError as e:
+            return self.json(400, {"error": str(e)})
+        except Exception:
+            log.exception("No se pudo convertir el logo %s", nombre)
+            return self.json(400, {"error": "No se pudo leer ese archivo. Exporta el logo a SVG o PNG."})
+        log.info("%s ha subido un logo desde %s", usuario, nombre)
+        return self.json(200, datos)
 
     def api_subir(self, clases=("imagen", "video"), max_mb=None):
         usuario, rol = self.quien()
@@ -2194,7 +2286,8 @@ def recargar_datos(servidor):
     servidor.apariencia = contenido.Apariencia(DIR / "apariencia.json")
     servidor.noticias = contenido.NoticiasPropias(DIR / "noticias_centro.json", DIR / "medios")
     servidor.sorpresas = mod_sorpresas.Sorpresas(DIR / "sorpresas.json")
-    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso()
+    servidor.logos = contenido.Logos(DIR / "logos.json", DIR / "medios")
+    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso() | servidor.logos.en_uso()
     servidor.eventos = contenido.EventosPropios(DIR / "eventos_centro.json")
     servidor.guardias = mod_guardias.Guardias(DIR)
     servidor.parte = mod_parte.Parte(DIR, lambda: servidor.guardias.franjas,
@@ -2232,7 +2325,8 @@ def arrancar(cfg, usuarios=None):
     servidor.apariencia = contenido.Apariencia(DIR / "apariencia.json")
     servidor.noticias = contenido.NoticiasPropias(DIR / "noticias_centro.json", DIR / "medios")
     servidor.sorpresas = mod_sorpresas.Sorpresas(DIR / "sorpresas.json")
-    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso()
+    servidor.logos = contenido.Logos(DIR / "logos.json", DIR / "medios")
+    servidor.noticias.otros_en_uso = lambda: servidor.sorpresas.medios_en_uso() | servidor.logos.en_uso()
     servidor.eventos = contenido.EventosPropios(DIR / "eventos_centro.json")
     servidor.guardias = mod_guardias.Guardias(DIR)
     servidor.tiempo = mod_tiempo.Tiempo(DATOS, cfg, lambda: avisador.enviar("tiempo"))
@@ -2276,19 +2370,19 @@ def arrancar(cfg, usuarios=None):
     servidor.solar.mover_clave_antigua()
     # actualización automática desde GitHub: viene activada (se instala sola a la hora elegida)
     preparar_actualizacion_auto(cfg)
-    servidor.auto_act = mod_actualizar.Automatica(
-        conf=lambda: cfg.get("actualizacion_auto") or {},
+    servidor.auto_act = AutoActualizacion(
+        conf=lambda: conf_auto(cfg.get("actualizacion_auto") or {}),
         guardar_conf=lambda c: (cfg.__setitem__("actualizacion_auto", c), guardar_config_claves({"actualizacion_auto": c})),
         token=lambda: servidor.avisos._secreto("github_token"),
         version_en_uso=lambda: mod_actualizar.en_uso()["version"] or VERSION,
         avisar=lambda asunto, texto: servidor.avisos.enviar(asunto, texto),
-        antes_de_instalar=lambda: servidor.copias.copia_interna("antes_de_actualizar", con_medios=False))
+        antes_de_instalar=lambda: servidor.copias.copia_interna("antes_de_actualizar", con_medios=False), cfg=cfg)
     threading.Thread(target=servidor.auto_act.bucle, daemon=True, name="actualizacion-auto").start()
 
     def limpieza_diaria():
         while True:
             try:
-                servidor.noticias.limpiar_huerfanos(otros_en_uso=servidor.sorpresas.medios_en_uso())
+                servidor.noticias.limpiar_huerfanos(otros_en_uso=servidor.sorpresas.medios_en_uso() | servidor.logos.en_uso())
             except Exception:
                 log.exception("Error limpiando archivos subidos sin usar")
             time.sleep(6 * 3600)

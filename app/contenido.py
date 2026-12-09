@@ -503,3 +503,103 @@ def evento_para_pantalla(e: dict) -> dict:
         "todoElDia": not con_hora, "tipo": e.get("tipo", "media"),
         "origen": "centro", "id": e["id"],
     }
+
+
+# ======================================================================
+#  Logos de prueba (Configuración › Aspecto › Logo)
+# ======================================================================
+class Logos:
+    """Logos subidos para probar cuál queda mejor. El que está «en uso» se sirve como /icono.png en todas las
+    pantallas, tablets y el panel; sin ninguno, sale el icono de siempre."""
+
+    def __init__(self, ruta: Path, medios: Path):
+        self.ruta, self.medios = ruta, medios
+        try:
+            d = json.loads(ruta.read_text(encoding="utf-8"))
+        except Exception:
+            d = {}
+        self.lista = [x for x in d.get("lista", []) if isinstance(x, dict) and self._valida(x.get("url"))][:30]
+        self.activo = d.get("activo") if any(x["url"] == d.get("activo") for x in self.lista) else ""
+
+    @staticmethod
+    def _valida(url) -> bool:
+        r = RE_MEDIO.match(str(url or ""))
+        return bool(r) and TIPOS_MEDIO[r.group(2)][1] == "imagen"
+
+    def archivo_activo(self):
+        """(ruta, mime) del logo en uso, o None para el de siempre."""
+        r = RE_MEDIO.match(self.activo or "")
+        if not r:
+            return None
+        f = self.medios / f"{r.group(1)}.{r.group(2)}"
+        return (f, TIPOS_MEDIO[r.group(2)][0]) if f.is_file() else None
+
+    def _guardar(self):
+        _guardar(self.ruta, {"lista": self.lista, "activo": self.activo})
+
+    def datos(self) -> dict:
+        return {"lista": self.lista, "activo": self.activo}
+
+    def cambiar(self, accion, url="", nombre="") -> dict:
+        if accion == "anadir":
+            if not self._valida(url):
+                raise ValueError("Sube una imagen (PNG, JPG, GIF o WEBP)")
+            if len(self.lista) >= 30:
+                raise ValueError("Como mucho 30 logos de prueba: quita alguno")
+            if not any(x["url"] == url for x in self.lista):
+                self.lista.append({"url": url, "nombre": " ".join(str(nombre or "").split())[:40] or f"Logo {len(self.lista) + 1}",
+                                   "subido": datetime.now().strftime("%d/%m/%Y")})
+        elif accion == "usar":
+            if url and not any(x["url"] == url for x in self.lista):
+                raise ValueError("Ese logo no está en la lista")
+            self.activo = url or ""
+        elif accion == "quitar":
+            self.lista = [x for x in self.lista if x["url"] != url]
+            if self.activo == url:
+                self.activo = ""
+            r = RE_MEDIO.match(url or "")
+            if r:
+                (self.medios / f"{r.group(1)}.{r.group(2)}").unlink(missing_ok=True)
+        elif accion == "renombrar":
+            for x in self.lista:
+                if x["url"] == url:
+                    x["nombre"] = " ".join(str(nombre or "").split())[:40] or x["nombre"]
+        else:
+            raise ValueError("Acción no válida")
+        self._guardar()
+        return self.datos()
+
+    def en_uso(self) -> set:
+        return {x["url"] for x in self.lista}
+
+
+def logo_de_vectorial(datos: bytes, lado=1024) -> bytes:
+    """Un logo de Adobe Illustrator (.ai guardado «compatible con PDF», lo normal) o PDF → PNG transparente de ~1024 px,
+    recortado al dibujo. Lo hace con pdfium (viene con pdfplumber, el que lee el horario de Peñalara)."""
+    if not datos.startswith(b"%PDF"):
+        if datos.lstrip().startswith(b"%!PS"):
+            raise ValueError("Ese .ai es de una versión antigua de Illustrator (PostScript). Guárdalo de nuevo con "
+                             "«Crear archivo compatible con PDF» o expórtalo a SVG o PNG.")
+        raise ValueError("No es un archivo de Illustrator o PDF que se pueda leer. Exporta el logo a SVG o PNG.")
+    try:
+        import pypdfium2 as pdfium
+    except ImportError:
+        raise ValueError("Falta la librería para leer Illustrator/PDF (pypdfium2): ejecuta instalar_dependencias")
+    import io as _io
+    doc = pdfium.PdfDocument(datos)
+    try:
+        if len(doc) < 1:
+            raise ValueError("El archivo no tiene ninguna página")
+        pag = doc[0]
+        ancho, alto = pag.get_size()
+        escala = min(8.0, lado / max(ancho, alto, 1))
+        img = pag.render(scale=escala, fill_color=(255, 255, 255, 0), may_draw_forms=True).to_pil().convert("RGBA")
+    finally:
+        doc.close()
+    caja = img.getchannel("A").getbbox()
+    if not caja:
+        raise ValueError("El logo sale vacío (¿está todo en una capa oculta?)")
+    img = img.crop(caja)
+    out = _io.BytesIO()
+    img.save(out, "PNG", optimize=True)
+    return out.getvalue()

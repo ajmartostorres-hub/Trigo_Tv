@@ -282,6 +282,10 @@ class Ventana:
         elif e["firma"]:
             self._fila("firma", "ok", f"Clave de firma: {e['firma']}  (guárdala con copia; los servidores solo aceptan esta)",
                        "Abrir su carpeta", lambda: self._abrir(CA.CARPETA_CLAVE))
+        elif CA.clave_ya_publicada():
+            self._fila("firma", "mal", "Falta la clave de firma del centro en este ordenador. Copia (con un pendrive) la carpeta «.trigotv_firma» "
+                       "del ordenador desde el que ya se publica a la carpeta que se abre con el botón, y pulsa «Volver a comprobar».",
+                       "Abrir la carpeta", lambda: self._abrir(CA.CARPETA_CLAVE.parent))
         else:
             self._fila("firma", "aviso", "Aún no hay clave de firma: se creará al publicar la primera vez. Después, haz una copia en un pendrive.")
         if not e["git"]:
@@ -327,6 +331,7 @@ class Ventana:
     def _estado_boton(self):
         e = self.E
         listo = bool(e) and not self.trabajando and e["cripto"] and (e["cambian"] or e["otros_git"]) and \
+            (bool(e["firma"]) or not CA.clave_ya_publicada()) and \
             bool(self.notas.get("1.0", "end").strip())
         self.b_publicar.state(["!disabled"] if listo else ["disabled"])
 

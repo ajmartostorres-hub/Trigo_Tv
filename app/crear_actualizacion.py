@@ -52,6 +52,11 @@ def clave_privada():
     ruta = CARPETA_CLAVE / "clave_privada.pem"
     if ruta.exists():
         return serialization.load_pem_private_key(ruta.read_bytes(), password=None)
+    if clave_ya_publicada():
+        sys.exit("\n*** Este ordenador no tiene la clave de firma del centro, y ya se ha publicado con ella desde otro.\n"
+                 "    Si se creara una nueva, los servidores rechazarían esta actualización.\n"
+                 f"    Copia la carpeta «.trigotv_firma» del ordenador desde el que se publica a:\n    {CARPETA_CLAVE}\n"
+                 "    (por un pendrive: es secreta, no la mandes por correo ni la subas a ningún sitio).")
     CARPETA_CLAVE.mkdir(parents=True, exist_ok=True)
     k = Ed25519PrivateKey.generate()
     ruta.write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -101,6 +106,14 @@ def _git(*args, capturar=False):
     import subprocess
     return subprocess.run(["git", *args], cwd=_carpeta_raiz(), text=True, encoding="utf-8", errors="replace",
                           capture_output=capturar)
+
+
+def clave_ya_publicada() -> bool:
+    """¿Se ha publicado ya con una clave? (el programa la lleva en firma_oficial.py o hay actualizaciones firmadas)"""
+    if (AQUI / "firma_oficial.py").exists():
+        return True
+    base = _carpeta_raiz() / "actualizaciones"
+    return base.is_dir() and any(base.glob("*/manifest.json"))
 
 
 def escribir_firma_oficial(repo=""):
@@ -179,6 +192,14 @@ def subir_codigo(mensaje) -> bool:
     else:
         print("\nEl código ya estaba igual en Git.")
     p = _git("push", "-q")
+    if p.returncode:                                    # otro ordenador ha publicado antes: se trae lo suyo y se reintenta
+        print("Trayendo antes lo que se publicó desde otro ordenador (git pull)…")
+        if _git("pull", "--rebase", "-q").returncode:
+            _git("rebase", "--abort")
+            print("*** Los cambios de este ordenador chocan con los publicados desde otro. No se ha subido nada:\n"
+                  "    pide ayuda o resuélvelo con  git pull  y vuelve a publicar.")
+            return False
+        p = _git("push", "-q")
     if p.returncode:
         print("*** No se pudo subir el código (git push). Mira el mensaje de arriba.")
         return False

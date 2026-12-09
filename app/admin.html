@@ -275,6 +275,17 @@
   .sp-medio { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; } .sp-medio img { max-height: 60px; max-width: 120px; border-radius: 8px; background: var(--panel); }
   @media (max-width: 1000px) { .sp-rejilla { grid-template-columns: 1fr; } .sp-previa { position: static; } }
   @media (max-width: 640px) { .sp-item { grid-template-columns: 48px 1fr; } .sp-ico { width: 48px; height: 48px; font-size: 1.6rem; } .sp-item .acciones { grid-column: 1 / -1; justify-content: flex-start; } }
+  .lg-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .lg-carta { border: 2px solid var(--borde); border-radius: 14px; overflow: hidden; background: var(--panel-2); display: grid; }
+  .lg-carta.activo { border-color: var(--area, var(--acento)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--area, var(--acento)) 30%, transparent); }
+  .lg-muestra { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+  .lg-muestra img { width: 56px; height: 56px; object-fit: contain; }
+  .lg-muestra b { font-size: 1.15rem; display: block; line-height: 1.1; } .lg-muestra small { opacity: .7; }
+  .lg-muestra.oscuro { background: #0f1720; color: #eef3f8; } .lg-muestra.claro { background: #f4f6f9; color: #17212c; }
+  .lg-pie { padding: 10px 12px; display: grid; gap: 8px; }
+  .lg-pie input { font-weight: 700; }
+  .lg-pie .acciones { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lg-uso { font-weight: 800; color: var(--area, var(--acento)); }
   .pt-personalizar { display: grid; gap: 8px; padding: 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--borde); }
   .pt-personalizar .fila-p { display: flex; gap: 10px; align-items: center; }
   .pt-personalizar .muestra { width: 46px; height: 20px; border-radius: 6px; border: 1px solid var(--borde); display: inline-flex; overflow: hidden; flex: none; }
@@ -1212,6 +1223,13 @@
     </section>
   </div>
   <div data-panel="apariencia" hidden>
+    <section style="margin-bottom:22px">
+      <h2>🖼️ Logo <span class="der"><label class="boton primario" style="cursor:pointer">+ Subir un logo<input type="file" id="lg-subir" accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.svg,.ai,.pdf,application/pdf,application/postscript" hidden multiple></label></span></h2>
+      <p class="ayuda">Sube varios logos para probar cuál queda mejor: cada uno se ve aquí sobre fondo oscuro y claro, como en las pantallas.
+        Al pulsar <b>Usar este</b>, sale en todas las pantallas, tablets y el panel (se recargan solas). Vale <b>SVG</b>, <b>Adobe Illustrator (.ai)</b>, PDF, PNG, JPG, GIF o WEBP: los vectoriales se convierten solos a una imagen nítida de 1024 px con fondo transparente.
+        El icono del programa de escritorio y del instalador no cambia con esto.</p>
+      <div class="lg-galeria" id="lg-galeria"></div>
+    </section>
     <section>
       <h2>Apariencia de las pantallas</h2>
       <p class="ayuda">Los cambios se ven al momento en la vista previa. Al guardar, se aplican a la vez en todas las pantallas.</p>
@@ -1690,8 +1708,10 @@
       </div>
       <div class="fila" style="align-items:end;margin-top:6px">
         <label class="campo">Cuando haya una versión nueva
-          <select id="aa-modo"><option value="instalar">Instalarla sola a esta hora</option><option value="avisar">Solo avisar (la instalo yo)</option></select></label>
-        <label class="campo">Hora<input type="time" id="aa-hora" value="22:00"></label>
+          <select id="aa-modo"><option value="ya">Instalarla en cuanto se publique (a cualquier hora)</option><option value="instalar">Instalarla sola a esta hora</option><option value="avisar">Solo avisar (la instalo yo)</option></select></label>
+        <label class="campo" id="aa-hora-campo">Hora<input type="time" id="aa-hora" value="22:00"></label>
+        <label class="campo">Buscar en GitHub
+          <select id="aa-cada"><option value="10">Cada 10 minutos</option><option value="30">Cada 30 minutos</option><option value="60">Cada hora</option><option value="180">Cada 3 horas</option><option value="360">Cada 6 horas</option></select></label>
       </div>
       <div class="acciones" style="margin-top:10px">
         <button class="primario" id="aa-guardar">Guardar</button>
@@ -1832,6 +1852,7 @@ function abrirPestana(p) {
   if (p === "solar") cargarSolarAdmin();
   if (p === "pantallas") cargarPantallas();
   if (p === "sorpresas") cargarSorpresas();
+  if (p === "apariencia") cargarLogos();
   if (p === "huelgas") cargarHuelgas();
   if (p === "copias") cargarCopias();
   if (p === "actualizar") cargarActualizacion();
@@ -2224,7 +2245,8 @@ function pintarAuto() {
   const a = AC.auto; if (!a) return;
   const sw = $("aa-activa"); sw.setAttribute("aria-checked", String(!!a.activa));
   if (document.activeElement !== $("aa-repo")) $("aa-repo").value = a.repo || "";
-  $("aa-modo").value = a.modo; $("aa-hora").value = a.hora;
+  $("aa-modo").value = a.modo; $("aa-hora").value = a.hora; $("aa-cada").value = String(a.cada_min || 360);
+  $("aa-hora-campo").hidden = a.modo !== "instalar";
   $("aa-token").placeholder = a.token_guardado ? "•••• guardado (escribe otro para cambiarlo)" : "déjalo vacío si es público";
   $("aa-borrar-token").hidden = !a.token_guardado;
   const e = a.estado || {}, c = $("aa-estado"); c.innerHTML = "";
@@ -2233,10 +2255,14 @@ function pintarAuto() {
   else if (e.resultado) c.append(el("div", null, e.resultado));
   if (e.programada) c.append(el("div", null, `⏰ Instalación programada: ${e.programada.split(" ")[0].split("-").reverse().join("/")} a las ${e.programada.split(" ")[1]}`));
 }
+$("aa-modo").addEventListener("change", () => {
+  $("aa-hora-campo").hidden = $("aa-modo").value !== "instalar";
+  if ($("aa-modo").value === "ya" && +$("aa-cada").value > 60) $("aa-cada").value = "30";
+});
 $("aa-activa").addEventListener("click", e => { const b = e.currentTarget; b.setAttribute("aria-checked", String(b.getAttribute("aria-checked") !== "true")); });
 async function guardarAuto(extra) {
   const d = await api("/api/actualizacion", { accion: "auto_guardar", activa: $("aa-activa").getAttribute("aria-checked") === "true",
-    repo: $("aa-repo").value.trim(), modo: $("aa-modo").value, hora: $("aa-hora").value, token: $("aa-token").value.trim(), ...(extra || {}) });
+    repo: $("aa-repo").value.trim(), modo: $("aa-modo").value, hora: $("aa-hora").value, cada_min: +$("aa-cada").value, token: $("aa-token").value.trim(), ...(extra || {}) });
   $("aa-token").value = ""; AC = d; pintarActualizacion(); return d;
 }
 $("aa-guardar").addEventListener("click", async () => { try { await guardarAuto(); aviso("Guardado"); } catch (e) { aviso(e.message, true); } });
@@ -4940,6 +4966,103 @@ function editarSorpresa(orig, i) {
   velo.append(c); document.body.append(velo);
   cargarPv();
 }
+
+/* =================== logos de prueba =================== */
+let LG = null;
+async function cargarLogos() {
+  try { LG = await api("/api/logos"); } catch (e) { return aviso(e.message, true); }
+  pintarLogos();
+}
+function pintarLogos() {
+  const g = $("lg-galeria"); g.innerHTML = "";
+  const nombre = ($("a-nombre") && $("a-nombre").value) || "TrigoTV";
+  [{ url: "", nombre: "Original (el de siempre)", original: true }].concat(LG.lista).forEach(x => {
+    const enUso = (LG.activo || "") === x.url, c = el("div", "lg-carta" + (enUso ? " activo" : ""));
+    const src = x.original ? "/icono-original.png" : x.url;
+    ["oscuro", "claro"].forEach(m => {
+      const mu = el("div", "lg-muestra " + m), im = el("img"); im.src = src; im.alt = "";
+      const t = el("div"); t.append(el("b", null, nombre), el("small", null, "Fondo " + m));
+      mu.append(im, t); c.append(mu);
+    });
+    const pie = el("div", "lg-pie");
+    if (x.original) pie.append(el("b", null, x.nombre));
+    else {
+      const n = el("input"); n.maxLength = 40; n.value = x.nombre; n.title = "Nombre (para ti)";
+      n.addEventListener("change", async () => { try { LG = await api("/api/logos", { accion: "renombrar", url: x.url, nombre: n.value }); } catch (e) { aviso(e.message, true); } });
+      pie.append(n);
+    }
+    const acc = el("div", "acciones");
+    if (enUso) acc.append(el("span", "lg-uso", "✓ En uso"));
+    else {
+      const u = el("button", "primario mini", "Usar este");
+      u.addEventListener("click", async () => {
+        try { LG = await api("/api/logos", { accion: "usar", url: x.url }); pintarLogos();
+              document.querySelectorAll('img[src^="/icono.png"]').forEach(i => i.src = "/icono.png?v=" + Date.now());
+              aviso("Logo cambiado. Las pantallas se recargan solas en unos segundos."); }
+        catch (e) { aviso(e.message, true); }
+      });
+      acc.append(u);
+    }
+    if (!x.original) {
+      const q = el("button", "mini peligro", "Quitar");
+      q.addEventListener("click", async () => {
+        if (!confirm(`¿Quitar «${x.nombre}»?` + (enUso ? " Está en uso: volverá el logo de siempre." : ""))) return;
+        try { LG = await api("/api/logos", { accion: "quitar", url: x.url }); pintarLogos();
+              if (enUso) document.querySelectorAll('img[src^="/icono.png"]').forEach(i => i.src = "/icono.png?v=" + Date.now()); }
+        catch (e) { aviso(e.message, true); }
+      });
+      acc.append(q);
+    }
+    pie.append(acc); c.append(pie); g.append(c);
+  });
+}
+/* SVG → PNG de 1024 px en el propio navegador (así no se guarda nunca un SVG, que podría llevar código) */
+async function svgAPng(archivo) {
+  const doc = new DOMParser().parseFromString(await archivo.text(), "image/svg+xml"), svg = doc.documentElement;
+  if (!svg || svg.nodeName.toLowerCase() !== "svg" || doc.querySelector("parsererror")) throw new Error(`${archivo.name}: ese SVG no se puede leer`);
+  let vb = (svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+  if (!(vb.length === 4 && vb[2] > 0 && vb[3] > 0)) vb = null;
+  let w = parseFloat(svg.getAttribute("width")), h = parseFloat(svg.getAttribute("height"));
+  if (vb) { w = vb[2]; h = vb[3]; } else { if (!(w > 0 && h > 0)) w = h = 512; svg.setAttribute("viewBox", `0 0 ${w} ${h}`); }
+  const k = 1024 / Math.max(w, h), W = Math.round(w * k), H = Math.round(h * k);
+  svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  const texto = new XMLSerializer().serializeToString(svg);
+  const img = new Image();
+  await new Promise((ok, mal) => { img.onload = ok; img.onerror = () => mal(new Error(`${archivo.name}: ese SVG no se puede dibujar`));
+    img.src = "data:image/svg+xml;base64," + btoa(unescape(encodeURIComponent(texto))); });
+  const c = document.createElement("canvas"); c.width = W; c.height = H; c.getContext("2d").drawImage(img, 0, 0, W, H);
+  return await new Promise((ok, mal) => c.toBlob(b => b ? ok(b) : mal(new Error("No se pudo convertir el SVG")), "image/png"));
+}
+function lgEnviar(url, cuerpo, nombre) {
+  return new Promise((ok, mal) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", url); x.setRequestHeader("X-Subida", "1"); x.setRequestHeader("X-Nombre", encodeURIComponent(nombre));
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText); } catch (er) {} x.status === 200 ? ok(d) : mal(new Error(d.error || "No se pudo subir")); };
+    x.onerror = () => mal(new Error("No se pudo subir (¿conexión?)"));
+    x.send(cuerpo);
+  });
+}
+$("lg-subir").addEventListener("change", async e => {
+  const archivos = [...e.target.files]; e.target.value = "";
+  for (const archivo of archivos) {
+    const nombre = archivo.name.replace(/\.[^.]+$/, ""), ext = (archivo.name.split(".").pop() || "").toLowerCase();
+    try {
+      if (["ai", "pdf"].includes(ext)) {
+        if (archivo.size > 60 * 1024 * 1024) throw new Error(`${archivo.name}: como mucho 60 MB`);
+        aviso(`Convirtiendo ${archivo.name}…`);
+        LG = await lgEnviar("/api/logos/vectorial", archivo, archivo.name);
+      } else {
+        const cuerpo = ext === "svg" || archivo.type === "image/svg+xml" ? await svgAPng(archivo) : archivo;
+        if (cuerpo.size > 8 * 1024 * 1024) throw new Error(`${archivo.name}: como mucho 8 MB`);
+        const d = await lgEnviar("/api/subir", cuerpo, archivo.name);
+        if (d.tipo !== "imagen") throw new Error(`${archivo.name}: no es una imagen`);
+        LG = await api("/api/logos", { accion: "anadir", url: d.url, nombre });
+      }
+      pintarLogos(); aviso(`«${nombre}» subido: pulsa «Usar este» para probarlo`);
+    } catch (er) { aviso(er.message, true); }
+  }
+});
 
 /* =================== usuarios =================== */
 function pintarUsuarios(lista) {
